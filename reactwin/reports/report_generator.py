@@ -22,6 +22,8 @@ from datetime import datetime
 from pathlib import Path
 
 import pandas as pd
+from html import escape
+
 import plotly.graph_objects as go
 import plotly.io as pio
 
@@ -181,9 +183,9 @@ class ReportGenerator:
         if not self._figures or not self._cfg.report.include_plots:
             return ""
         parts = ["<h2>Simulation Plots</h2>"]
-        for title, fig in self._figures.items():
-            html = pio.to_html(fig, full_html=False, include_plotlyjs="cdn")
-            parts.append(f"<h3>{title}</h3>\n{html}")
+        for index, (title, fig) in enumerate(self._figures.items()):
+            html = pio.to_html(fig, full_html=False, include_plotlyjs=(index == 0))
+            parts.append(f"<h3>{escape(title)}</h3>\n{html}")
         return "\n".join(parts)
 
 
@@ -194,7 +196,7 @@ def _wrap_html(md_content: str, figures_html: str, timestamp: str) -> str:
     """Wrap Markdown-style report content in a styled HTML page."""
     # Simple Markdown → HTML: convert headers, bold, code
     import re
-    html_body = md_content
+    html_body = escape(md_content)
     html_body = re.sub(r"^### (.+)$", r"<h3>\1</h3>", html_body, flags=re.MULTILINE)
     html_body = re.sub(r"^## (.+)$", r"<h2>\1</h2>", html_body, flags=re.MULTILINE)
     html_body = re.sub(r"^# (.+)$", r"<h1>\1</h1>", html_body, flags=re.MULTILINE)

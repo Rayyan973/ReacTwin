@@ -65,7 +65,7 @@ def render_kpi_cards(result: SimulationResult, T_jacket: float) -> None:
         delta_up=cooling_delta >= 0,
     )
     cards_html += "</div>"
-    st.markdown(cards_html, unsafe_allow_html=True)
+    st.html(cards_html)
 
 
 def section_header(icon: str, title: str) -> None:
@@ -76,8 +76,9 @@ def section_header(icon: str, title: str) -> None:
     )
 
 
+@st.cache_data(max_entries=16, show_spinner=False)
 def run_simulation_cached(params: dict):
-    """Run the simulation and cache the result in session state."""
+    """Run the simulation and cache the result by input parameters."""
     from reactwin.simulation.solver import run_simulation
 
     sim_params = {k: v for k, v in params.items() if not k.startswith("_")}

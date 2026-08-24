@@ -27,11 +27,9 @@ def render_scaleup_tab(params: dict) -> None:
     st.markdown(scaleup_explanation(), unsafe_allow_html=False)
 
     # ── Build override config for scaleup engine ───────────────────────────────
-    cfg = _build_config_from_params(params)
-
     with st.spinner("⚙️ Running scale-up simulations…"):
         try:
-            scenarios = run_scaleup_analysis(cfg)
+            scenarios = _scaleup_scenarios(params)
         except Exception as exc:
             st.error(f"Scale-up simulation failed: {exc}")
             return
@@ -42,12 +40,8 @@ def render_scaleup_tab(params: dict) -> None:
     table_data = scaleup_summary_table(scenarios)
     df = pd.DataFrame(table_data)
     st.dataframe(
-        df.style.format(precision=2).background_gradient(
-            subset=["Max Temp [K]"], cmap="RdYlGn_r"
-        ).background_gradient(
-            subset=["Final Conversion [%]"], cmap="RdYlGn"
-        ),
-        use_container_width=True,
+        df,
+        width="stretch",
     )
 
     # ── Scale-up chart ─────────────────────────────────────────────────────────
@@ -55,7 +49,7 @@ def render_scaleup_tab(params: dict) -> None:
 
     results_dict = {s.label: s.result for s in scenarios}
     fig = plot_scaleup_comparison(results_dict)
-    st.plotly_chart(fig, use_container_width=True, key="chart_scaleup")
+    st.plotly_chart(fig, width="stretch", key="chart_scaleup")
 
     # ── Per-scenario insights ──────────────────────────────────────────────────
     section_header("🔍", "Per-Volume Insights")
@@ -81,15 +75,17 @@ def render_scaleup_tab(params: dict) -> None:
             """, unsafe_allow_html=True)
 
 
+@st.cache_data(max_entries=16, show_spinner=False)
+def _scaleup_scenarios(params: dict):
+    return run_scaleup_analysis(_build_config_from_params(params))
+
+
 def _build_config_from_params(params: dict) -> ReactorSimConfig:
     """
     Build a ReactorSimConfig from the sidebar params dict.
 
     Uses the default config as base and applies sidebar overrides.
     """
-    import copy, yaml
-    from pathlib import Path
-
     cfg = load_config()
     # Apply user overrides
     cfg.kinetics.A_f = params["A_f"]

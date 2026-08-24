@@ -35,7 +35,7 @@ def render_simulation_tab(params: dict) -> None:
             result = run_simulation_cached(params)
         except RuntimeError as exc:
             st.error(f"❌ Solver failed: {exc}")
-            return
+            st.stop()
 
     # Store result in session state for other tabs
     st.session_state["result"] = result
@@ -78,7 +78,7 @@ def render_simulation_tab(params: dict) -> None:
 
     with chart_col1:
         fig_X = plot_conversion_vs_time(result)
-        st.plotly_chart(fig_X, use_container_width=True, key="chart_conversion")
+        st.plotly_chart(fig_X, width="stretch", key="chart_conversion")
 
     with chart_col2:
         fig_T = plot_temperature_vs_time(
@@ -86,17 +86,17 @@ def render_simulation_tab(params: dict) -> None:
             T_max_safe=params["_safety_T_max"],
             T_jacket=params["T_jacket"],
         )
-        st.plotly_chart(fig_T, use_container_width=True, key="chart_temperature")
+        st.plotly_chart(fig_T, width="stretch", key="chart_temperature")
 
     fig_conc = plot_concentrations_vs_time(result)
-    st.plotly_chart(fig_conc, use_container_width=True, key="chart_concentrations")
+    st.plotly_chart(fig_conc, width="stretch", key="chart_concentrations")
 
     chart_col3, chart_col4 = st.columns(2)
 
     with chart_col3:
         fig_rate = plot_reaction_rate_vs_time(result)
-        st.plotly_chart(fig_rate, use_container_width=True, key="chart_rate")
+        st.plotly_chart(fig_rate, width="stretch", key="chart_rate")
 
     with chart_col4:
         fig_heat = plot_heat_terms_vs_time(result)
-        st.plotly_chart(fig_heat, use_container_width=True, key="chart_heat")
+        st.plotly_chart(fig_heat, width="stretch", key="chart_heat")

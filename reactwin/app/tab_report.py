@@ -38,7 +38,11 @@ def render_report_tab(params: dict) -> None:
 
     with col2:
         st.markdown("<br>", unsafe_allow_html=True)
-        generate_btn = st.button("🔄 Generate Report", type="primary", use_container_width=True)
+        generate_btn = st.button("🔄 Generate Report", type="primary", width="stretch")
+
+    report_inputs = (params, author, include_plots)
+    if st.session_state.get("report_inputs") != report_inputs:
+        st.session_state.pop("generated_report", None)
 
     if generate_btn:
         # Retrieve or run simulation
@@ -101,6 +105,11 @@ def render_report_tab(params: dict) -> None:
             generator = ReportGenerator(cfg, result, safety_report, figures)
             html_content = generator.generate_html()
 
+        st.session_state["generated_report"] = (html_content, generator.generate_markdown())
+        st.session_state["report_inputs"] = report_inputs
+
+    if "generated_report" in st.session_state:
+        html_content, markdown = st.session_state["generated_report"]
         st.success("✅ Report generated successfully!")
 
         # Download button
@@ -109,10 +118,10 @@ def render_report_tab(params: dict) -> None:
             data=html_content.encode("utf-8"),
             file_name="reactwin_simulation_report.html",
             mime="text/html",
-            use_container_width=True,
+            width="stretch",
         )
 
         # Preview markdown
         section_header("👁️", "Report Preview")
         with st.expander("View Markdown Report", expanded=False):
-            st.markdown(generator.generate_markdown())
+            st.markdown(markdown)
