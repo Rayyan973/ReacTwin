@@ -1,0 +1,21 @@
+# python, tests and local tooling
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+build/
+dist/
+*.egg-info/
+
+# local settings and generated reports
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+app_output.txt
+/reports/output/
