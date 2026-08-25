@@ -20,6 +20,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import streamlit as st
+from yaml import YAMLError
 
 from reactwin.app.sidebar import render_sidebar
 from reactwin.app.tab_simulation import render_simulation_tab
@@ -244,14 +245,18 @@ def main() -> None:
     """Entry point for `streamlit run reactwin/app/main.py`."""
 
     # ── Sidebar ────────────────────────────────────────────────────────────────
-    params = render_sidebar()
+    try:
+        params = render_sidebar()
+    except (ValueError, YAMLError, OSError, st.errors.StreamlitAPIException) as exc:
+        st.error(f"Check the reactor configuration and sidebar limits. {exc}")
+        return
 
     # ── Main header ────────────────────────────────────────────────────────────
-    st.markdown("""
+    st.markdown(f"""
     <div class="main-header">
         <h1>⚗️ ReacTwin</h1>
         <p>A Digital Twin for Batch Esterification Reactor Analysis &nbsp;·&nbsp;
-           A + B ⇌ Ester + Water &nbsp;·&nbsp; Radau ODE Solver</p>
+           A + B ⇌ Ester + Water &nbsp;·&nbsp; {params['solver_method']} ODE Solver</p>
     </div>
     """, unsafe_allow_html=True)
 

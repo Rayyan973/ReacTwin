@@ -17,6 +17,7 @@ def render_safety_tab(params: dict) -> None:
     """Render the Safety Report tab."""
 
     section_header("🛡️", "Safety Assessment")
+    st.caption("Model checks only. These limits cannot establish plant safety.")
 
     # Retrieve cached result or run now
     if "result" in st.session_state:
@@ -90,7 +91,7 @@ def render_safety_tab(params: dict) -> None:
                 delta=f"Used: {params['t_end']:.0f} min")
     col4.metric("Min UA", f"{params['_safety_UA_min_sufficient']:.0f} J/(min·K)",
                 delta=f"Δ = {params['UA'] - params['_safety_UA_min_sufficient']:+.0f}",
-                delta_color="normal" if params["UA"] >= params["_safety_UA_min_sufficient"] else "inverse")
+                delta_color="normal")
 
     # ── Detailed warnings ──────────────────────────────────────────────────────
     section_header("⚠️", "Detailed Warnings")

@@ -24,16 +24,18 @@ def render_simulation_tab(params: dict) -> None:
     st.markdown("""
     <div class="reaction-eq">
         A (Acid) + B (Alcohol) ⇌ Ester + Water &nbsp;&nbsp;|&nbsp;&nbsp;
-        r = k_f·[A]·[B] − k_r·[E]·[W] &nbsp;&nbsp;|&nbsp;&nbsp;
+        r = (1 + loading·activity)·k_f·[A]·[B] − k_r·[E]·[W] &nbsp;&nbsp;|&nbsp;&nbsp;
         k(T) = A·exp(−Ea/RT)
     </div>
     """, unsafe_allow_html=True)
 
     # ── Run simulation ─────────────────────────────────────────────────────────
-    with st.spinner("⚙️ Solving ODE system (Radau method)…"):
+    with st.spinner(f"⚙️ Solving ODE system ({params['solver_method']})…"):
         try:
             result = run_simulation_cached(params)
-        except RuntimeError as exc:
+        except (RuntimeError, ValueError, ArithmeticError) as exc:
+            for key in ("result", "params", "safety_report", "generated_report"):
+                st.session_state.pop(key, None)
             st.error(f"❌ Solver failed: {exc}")
             st.stop()
 
@@ -43,7 +45,7 @@ def render_simulation_tab(params: dict) -> None:
 
     # ── KPI cards ──────────────────────────────────────────────────────────────
     section_header("📊", "Engineering KPIs")
-    render_kpi_cards(result, params["T_jacket"])
+    render_kpi_cards(result, params["T_jacket"], params["_safety_X_min"])
 
     # ── Simulation summary ─────────────────────────────────────────────────────
     section_header("📋", "Simulation Summary")

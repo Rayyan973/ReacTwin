@@ -55,12 +55,7 @@ def _apply_theme(fig: go.Figure, title: str = "") -> go.Figure:
     layout = dict(_LAYOUT_BASE)
     if title:
         layout["title"] = {"text": title, "font": {"size": 15, "color": _FONT_COLOR}}
-    # Apply to all axes (subplots)
-    for k, v in layout.items():
-        if k.startswith("xaxis") or k.startswith("yaxis"):
-            for ax in [k] + [f"{k}{i}" for i in range(2, 10)]:
-                fig.update_layout({ax: v})
-    fig.update_layout(**{k: v for k, v in layout.items() if not k.startswith(("xaxis", "yaxis"))})
+    fig.update_layout(**layout)
     return fig
 
 
@@ -225,7 +220,8 @@ def plot_scaleup_comparison(scaleup_results: dict[str, "SimulationResult"]) -> g
     )
 
     colors = ["#58a6ff", "#3fb950", "#f78166", "#d2a8ff"]
-    labels = list(scaleup_results.keys())
+    labels = list(scaleup_results)
+    bar_colors = [colors[i % len(colors)] for i in range(len(labels))]
 
     for i, (label, res) in enumerate(scaleup_results.items()):
         color = colors[i % len(colors)]
@@ -249,7 +245,7 @@ def plot_scaleup_comparison(scaleup_results: dict[str, "SimulationResult"]) -> g
     fig.add_trace(go.Bar(
         x=labels,
         y=[scaleup_results[l].max_temperature for l in labels],
-        marker_color=colors[:len(labels)],
+        marker_color=bar_colors,
         showlegend=False,
         hovertemplate="%{x}: %{y:.2f} K<extra></extra>",
     ), row=2, col=1)
@@ -257,7 +253,7 @@ def plot_scaleup_comparison(scaleup_results: dict[str, "SimulationResult"]) -> g
     fig.add_trace(go.Bar(
         x=labels,
         y=[scaleup_results[l].final_conversion * 100 for l in labels],
-        marker_color=colors[:len(labels)],
+        marker_color=bar_colors,
         showlegend=False,
         hovertemplate="%{x}: %{y:.1f}%<extra></extra>",
     ), row=2, col=2)

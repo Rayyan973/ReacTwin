@@ -59,3 +59,17 @@ class TestScaleupAnalysis:
         table = scaleup_summary_table(scenarios)
         expected_keys = {"Volume [L]", "Max Temp [K]", "Final Conversion [%]"}
         assert expected_keys.issubset(table[0].keys())
+
+
+def test_comparison_charts_use_all_scenarios():
+    from reactwin.visualization.plots import plot_scaleup_comparison
+
+    cfg = load_config()
+    cfg.scaleup.volumes = [1, 5, 10, 50, 100]
+    scenarios = run_scaleup_analysis(cfg)
+    results = {s.label: s.result for s in scenarios}
+    figure = plot_scaleup_comparison(results)
+    assert len(figure.data) == 2 * len(scenarios) + 2
+    for bars in figure.data[-2:]:
+        assert list(bars.x) == list(results)
+        assert len(bars.marker.color) == len(results)

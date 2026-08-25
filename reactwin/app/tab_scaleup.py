@@ -10,7 +10,7 @@ import pandas as pd
 import streamlit as st
 
 from reactwin.app.ui_helpers import section_header
-from reactwin.configs.config_loader import load_config, ReactorSimConfig
+from reactwin.configs.config_loader import ReactorSimConfig
 from reactwin.scaleup.scaleup_engine import (
     run_scaleup_analysis,
     scaleup_summary_table,
@@ -39,6 +39,8 @@ def render_scaleup_tab(params: dict) -> None:
 
     table_data = scaleup_summary_table(scenarios)
     df = pd.DataFrame(table_data)
+    #some runs never reach 90%, so the whole column needs a display type
+    df["Time to 90% [min]"] = df["Time to 90% [min]"].astype(str)
     st.dataframe(
         df,
         width="stretch",
@@ -77,26 +79,5 @@ def render_scaleup_tab(params: dict) -> None:
 
 @st.cache_data(max_entries=16, show_spinner=False)
 def _scaleup_scenarios(params: dict):
-    return run_scaleup_analysis(_build_config_from_params(params))
-
-
-def _build_config_from_params(params: dict) -> ReactorSimConfig:
-    """
-    Build a ReactorSimConfig from the sidebar params dict.
-
-    Uses the default config as base and applies sidebar overrides.
-    """
-    cfg = load_config()
-    # Apply user overrides
-    cfg.kinetics.A_f = params["A_f"]
-    cfg.kinetics.Ea_f = params["Ea_f"]
-    cfg.kinetics.delta_H_rxn = params["delta_H_rxn"]
-    cfg.initial_conditions.C_A0 = params["C_A0"]
-    cfg.initial_conditions.C_B0 = params["C_B0"]
-    cfg.initial_conditions.T0 = params["T0"]
-    cfg.reactor.volume = params["volume"]
-    cfg.reactor.catalyst_loading = params["catalyst_loading"]
-    cfg.jacket.T_jacket = params["T_jacket"]
-    cfg.jacket.UA = params["UA"]
-    cfg.simulation.t_end = params["t_end"]
-    return cfg
+    cfg = ReactorSimConfig.model_validate(params["_config"])
+    return run_scaleup_analysis(cfg)

@@ -41,7 +41,7 @@ def render_sidebar() -> dict:
             value=float(cfg.initial_conditions.C_A0), step=0.1, format="%.2f",
         )
         C_B0 = st.number_input(
-            "Initial [B] — Alcohol [mol/L]", min_value=0.1, max_value=10.0,
+            "Initial [B] — Alcohol [mol/L]", min_value=0.0, max_value=10.0,
             value=float(cfg.initial_conditions.C_B0), step=0.1, format="%.2f",
         )
         T0 = st.number_input(
@@ -96,10 +96,12 @@ def render_sidebar() -> dict:
 
         # ── Simulation Settings ───────────────────────────────────────────────
         st.markdown("#### ⏱️ Simulation Settings")
-        t_end = st.slider(
-            "Simulation Time [min]", min_value=10, max_value=600,
-            value=int(cfg.simulation.t_end), step=10,
-        )
+        t_end: float
+        duration = cfg.simulation.t_end
+        if 10 <= duration <= 600 and duration % 10 == 0:
+            t_end = st.slider("Simulation Time [min]", 10, 600, int(duration), step=10)
+        else:
+            t_end = st.number_input("Simulation Time [min]", value=duration, min_value=0.0)
 
         st.markdown("---")
         st.markdown(
@@ -109,37 +111,22 @@ def render_sidebar() -> dict:
             unsafe_allow_html=True,
         )
 
-    return {
-        # Initial conditions
-        "C_A0": C_A0,
-        "C_B0": C_B0,
-        "C_E0": 0.0,
-        "C_W0": 0.0,
-        "T0": T0,
-        # Reactor
-        "volume": volume,
-        "catalyst_loading": catalyst_loading,
-        "catalyst_activity": float(cfg.reactor.catalyst_activity),
-        "rho": float(cfg.reactor.rho),
-        "Cp": float(cfg.reactor.Cp),
-        # Jacket
-        "T_jacket": T_jacket,
-        "UA": UA,
-        # Kinetics
-        "A_f": A_f,
-        "Ea_f": Ea_f,
-        "A_r": float(cfg.kinetics.A_r),
-        "Ea_r": float(cfg.kinetics.Ea_r),
-        "delta_H_rxn": delta_H_rxn,
-        # Simulation
-        "t_end": float(t_end),
-        "n_points": int(cfg.simulation.n_points),
-        "solver_method": cfg.simulation.solver_method,
-        "rtol": float(cfg.simulation.rtol),
-        "atol": float(cfg.simulation.atol),
-        # Safety limits (pass through for checks)
-        "_safety_T_max": float(cfg.safety.T_max),
-        "_safety_X_min": float(cfg.safety.X_min),
-        "_safety_t_max_practical": float(cfg.safety.t_max_practical),
-        "_safety_UA_min_sufficient": float(cfg.safety.UA_min_sufficient),
-    }
+    cfg.initial_conditions.C_A0 = C_A0
+    cfg.initial_conditions.C_B0 = C_B0
+    cfg.initial_conditions.T0 = T0
+    cfg.reactor.volume = volume
+    cfg.reactor.catalyst_loading = catalyst_loading
+    cfg.jacket.T_jacket = T_jacket
+    cfg.jacket.UA = UA
+    cfg.kinetics.A_f = A_f
+    cfg.kinetics.Ea_f = Ea_f
+    cfg.kinetics.delta_H_rxn = delta_H_rxn
+    cfg.simulation.t_end = float(t_end)
+
+    #keep the same input snapshot for the charts, scale-up and report
+    params: dict = {"_config": cfg.model_dump()}
+    for section in (cfg.initial_conditions, cfg.reactor, cfg.jacket, cfg.kinetics, cfg.simulation):
+        params.update(section.model_dump())
+    for key, value in cfg.safety.model_dump().items():
+        params[f"_safety_{key}"] = value
+    return params
