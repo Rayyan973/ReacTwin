@@ -91,3 +91,12 @@ class TestSafetyMonitor:
             assert not report.is_safe
         else:
             assert report.is_safe
+
+
+def test_cooling_compares_heat_at_the_same_time(base_result, safe_cfg):
+    base_result.Q_gen[:] = 10
+    base_result.Q_rem[:] = 12
+    base_result.Q_rem[5] = 8
+
+    report = SafetyMonitor(safe_cfg).evaluate(base_result, UA=500, T_jacket=300, t_end=120)
+    assert "COOLING-DEFICIT" in [w.code for w in report.warnings]

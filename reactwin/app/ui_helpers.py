@@ -25,22 +25,22 @@ def kpi_card_html(label: str, value: str, unit: str = "", delta: str = "", delta
     """
 
 
-def render_kpi_cards(result: SimulationResult, T_jacket: float) -> None:
+def render_kpi_cards(result: SimulationResult, T_jacket: float, target: float = 0.70) -> None:
     """Render the 5 main KPI cards for a simulation result."""
     t90_str = f"{result.time_to_90pct:.1f}" if result.time_to_90pct else "—"
 
     import numpy as np
-    peak_q_gen = float(np.max(result.Q_gen))
-    peak_q_rem = float(np.max(result.Q_rem))
-    cooling_delta = peak_q_rem - peak_q_gen
+    cooling_delta = float(np.min(result.Q_rem - result.Q_gen))
+    met_target = result.final_conversion >= target
+    indicator = "✓" if met_target else "✗"
 
     cards_html = '<div class="kpi-grid">'
     cards_html += kpi_card_html(
         "Final Conversion",
         f"{result.final_conversion * 100:.1f}",
         "%",
-        delta="✓ Target: 70%" if result.final_conversion >= 0.70 else "✗ Below target",
-        delta_up=result.final_conversion >= 0.70,
+        delta=f"{indicator} Target: {target:.1%}",
+        delta_up=met_target,
     )
     cards_html += kpi_card_html(
         "Max Temperature",
@@ -60,7 +60,7 @@ def render_kpi_cards(result: SimulationResult, T_jacket: float) -> None:
     cards_html += kpi_card_html(
         "Cooling Balance",
         f"{cooling_delta:+.0f}",
-        "J/min surplus",
+        "J/min minimum margin",
         delta="✓ Adequate" if cooling_delta >= 0 else "✗ Deficit",
         delta_up=cooling_delta >= 0,
     )

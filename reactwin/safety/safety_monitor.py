@@ -160,22 +160,9 @@ class SafetyMonitor:
                 parameter="Reactor Temperature",
                 observed=f"{T_max_obs:.2f} K",
                 limit=f"{T_limit:.2f} K",
-                cause=(
-                    "Exothermic heat generation exceeded the cooling jacket's "
-                    "heat-removal capacity, driving the reactor above the maximum "
-                    "allowable temperature."
-                ),
-                consequence=(
-                    "Risk of thermal runaway, equipment damage, decomposition of "
-                    "reactants or products, pressure build-up, and potential "
-                    "vessel failure."
-                ),
-                action=(
-                    "Immediately increase UA (improve heat-transfer area or "
-                    "coefficients), reduce feed ratio or catalyst loading, lower "
-                    "initial temperature, or reduce jacket temperature.  "
-                    "Consider a semi-batch dosing strategy."
-                ),
+                cause="The initial or simulated temperature exceeds the configured limit.",
+                consequence="The run falls outside the model's temperature envelope.",
+                action="Review the initial temperature and simulated heat balance.",
             ))
         elif margin < 10:
             report.add(SafetyWarning(
@@ -198,8 +185,8 @@ class SafetyMonitor:
                 parameter="Reactor Temperature",
                 observed=f"{T_max_obs:.2f} K",
                 limit=f"{T_limit:.2f} K",
-                cause="Temperature within safe operating envelope.",
-                consequence="No thermal risk identified.",
+                cause="Peak temperature is within the configured limit.",
+                consequence="The model retains at least 10 K of margin.",
                 action="Continue monitoring; reassess at scale.",
             ))
 
@@ -212,9 +199,10 @@ class SafetyMonitor:
     ) -> None:
         """Check if the cooling jacket can handle peak heat generation."""
         UA_limit = self._cfg.UA_min_sufficient
-        peak_q_gen = float(np.max(result.Q_gen))
-        peak_q_rem = float(np.max(result.Q_rem))
-        deficit = peak_q_gen - peak_q_rem
+        #compare both duties at the same time
+        i = int(np.argmax(result.Q_gen - result.Q_rem))
+        generated = result.Q_gen[i]
+        removed = result.Q_rem[i]
 
         if UA < UA_limit:
             report.add(SafetyWarning(
@@ -223,28 +211,19 @@ class SafetyMonitor:
                 parameter="Heat Transfer Coefficient UA",
                 observed=f"{UA:.1f} J/(min·K)",
                 limit=f"{UA_limit:.1f} J/(min·K)",
-                cause=(
-                    "The overall heat-transfer coefficient UA is below the "
-                    "minimum required to maintain controllable temperature."
-                ),
-                consequence=(
-                    "Insufficient cooling will allow exothermic heat to accumulate, "
-                    "raising reactor temperature uncontrollably."
-                ),
-                action=(
-                    "Increase jacket area, improve coolant flow, use internal coils, "
-                    "or reduce reaction rate (lower catalyst loading / temperature)."
-                ),
+                cause="UA is below the configured minimum.",
+                consequence="The model may accumulate heat during an exothermic reaction.",
+                action="Compare simulated jacket duties at different UA values.",
             ))
-        elif deficit > 0:
+        elif generated > removed:
             report.add(SafetyWarning(
                 code="COOLING-DEFICIT",
                 severity=Severity.WARNING,
                 parameter="Cooling Balance",
-                observed=f"Q_gen_peak = {peak_q_gen:.0f} J/min",
-                limit=f"Q_rem_peak = {peak_q_rem:.0f} J/min",
-                cause="Peak heat generation exceeds peak cooling capacity.",
-                consequence="Net heat accumulation during peak reaction; temperature rise.",
+                observed=f"Q_gen = {generated:.0f} J/min",
+                limit=f"Q_rem = {removed:.0f} J/min",
+                cause=f"Heat generation exceeds removal at {result.time[i]:.2f} min.",
+                consequence="The model predicts a temperature rise at this point.",
                 action=(
                     "Evaluate whether the temperature rise is acceptable within safety limits. "
                     "If not, increase UA or reduce heat generation rate."
@@ -255,11 +234,11 @@ class SafetyMonitor:
                 code="COOLING-OK",
                 severity=Severity.INFO,
                 parameter="Cooling Balance",
-                observed=f"Q_rem_peak = {peak_q_rem:.0f} J/min",
-                limit=f"Q_gen_peak = {peak_q_gen:.0f} J/min",
-                cause="Cooling capacity exceeds heat generation at all times.",
-                consequence="No cooling deficit risk identified.",
-                action="System is adequately cooled under current conditions.",
+                observed=f"Q_rem = {removed:.0f} J/min",
+                limit=f"Q_gen = {generated:.0f} J/min",
+                cause="Removal meets or exceeds generation at every output point.",
+                consequence="No deficit in the sampled heat balance.",
+                action="Review the heat balance after changing conditions.",
             ))
 
     def _check_conversion(
