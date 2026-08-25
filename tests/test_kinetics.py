@@ -1,17 +1,15 @@
 """
-tests/test_kinetics.py
-────────────────────────
 Unit tests for Arrhenius kinetics module.
 """
 
-import pytest
 import numpy as np
+import pytest
 
 from reactwin.simulation.kinetics import (
+    R_GAS,
     arrhenius_rate_constant,
     equilibrium_constant,
     net_reaction_rate,
-    R_GAS,
 )
 
 
@@ -39,20 +37,24 @@ class TestArrheniusRateConstant:
 
 class TestEquilibriumConstant:
     def test_keq_positive(self):
-        Keq = equilibrium_constant(1e7, 60_000, 1e5, 75_000, 350)
-        assert Keq > 0
+        ratio = equilibrium_constant(1e7, 60_000, 1e5, 75_000, 350)
+        assert ratio > 0
 
     def test_keq_increases_with_temperature_if_endothermic(self):
         """Higher Ea_f relative to Ea_r means Keq rises with T."""
-        Keq_low = equilibrium_constant(1e7, 80_000, 1e5, 60_000, 300)
-        Keq_high = equilibrium_constant(1e7, 80_000, 1e5, 60_000, 400)
-        assert Keq_high > Keq_low
+        low = equilibrium_constant(1e7, 80_000, 1e5, 60_000, 300)
+        high = equilibrium_constant(1e7, 80_000, 1e5, 60_000, 400)
+        assert high > low
 
 
 class TestNetReactionRate:
     _base = dict(
-        A_f=1e7, Ea_f=60_000, A_r=1e5, Ea_r=75_000,
-        catalyst_loading=0.0, catalyst_activity=1.0,
+        A_f=1e7,
+        Ea_f=60_000,
+        A_r=1e5,
+        Ea_r=75_000,
+        catalyst_loading=0.0,
+        catalyst_activity=1.0,
     )
 
     def test_net_rate_sign_at_zero_products(self):
@@ -71,9 +73,17 @@ class TestNetReactionRate:
         """Catalyst loading must increase net rate when products are absent."""
         _, _, r_no_cat = net_reaction_rate(2.0, 2.0, 0.0, 0.0, 350, **self._base)
         _, _, r_cat = net_reaction_rate(
-            2.0, 2.0, 0.0, 0.0, 350,
-            A_f=1e7, Ea_f=60_000, A_r=1e5, Ea_r=75_000,
-            catalyst_loading=0.1, catalyst_activity=1.0,
+            2.0,
+            2.0,
+            0.0,
+            0.0,
+            350,
+            A_f=1e7,
+            Ea_f=60_000,
+            A_r=1e5,
+            Ea_r=75_000,
+            catalyst_loading=0.1,
+            catalyst_activity=1.0,
         )
         assert r_cat > r_no_cat
 

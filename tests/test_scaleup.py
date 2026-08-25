@@ -1,15 +1,14 @@
 """
-tests/test_scaleup.py
-────────────────────────
 Tests for the scale-up engine.
 """
 
 import pytest
+
 from reactwin.configs.config_loader import load_config
 from reactwin.scaleup.scaleup_engine import (
+    _scale_ua,
     run_scaleup_analysis,
     scaleup_summary_table,
-    _scale_ua,
 )
 
 
@@ -22,7 +21,7 @@ class TestScaleUA:
         ua_small = _scale_ua(500, 10, 10)
         ua_large = _scale_ua(500, 10, 1000)
         assert ua_large > ua_small
-        # Check scaling: UA_large / UA_small ≈ (1000/10)^(2/3) = 100^(2/3) ≈ 21.5
+        # check scaling, UA_large / UA_small ≈ (1000/10)^(2/3) = 100^(2/3) ≈ 21.5
         ratio = ua_large / ua_small
         expected = (1000 / 10) ** (2 / 3)
         assert pytest.approx(ratio, rel=1e-6) == expected
@@ -46,7 +45,7 @@ class TestScaleupAnalysis:
         """Larger reactors should have higher max temp due to reduced UA/V ratio."""
         scenarios = run_scaleup_analysis(cfg)
         if len(scenarios) >= 2:
-            # Not strictly guaranteed in all parameter regimes, but expected here
+            # this trend depends on the default parameters
             assert scenarios[-1].max_temperature >= scenarios[0].max_temperature - 1
 
     def test_summary_table_length(self, cfg):

@@ -1,6 +1,4 @@
 """
-reactwin/simulation/solver.py
-──────────────────────────────
 ODE solver wrapper using scipy.solve_ivp.
 
 Uses the Radau method (implicit Runge–Kutta) which is well-suited for
@@ -19,45 +17,35 @@ from dataclasses import dataclass, field
 
 import numpy as np
 from pydantic import ConfigDict, NonNegativeFloat, PositiveFloat, validate_call
-from reactwin.configs.config_loader import SolverMethod
 from scipy.integrate import solve_ivp
 
+from reactwin.configs.config_loader import SolverMethod
 from reactwin.simulation.balances import build_ode_system, compute_conversion, compute_heat_terms
 from reactwin.simulation.kinetics import net_reaction_rate
 
 
 @dataclass
 class SimulationResult:
-    """
-    Container for ODE solver output and derived engineering quantities.
+    """Sampled profiles share the time axis. Peaks and crossings use solver events."""
 
-    All array attributes share the same length (n_points).
-    """
+    time: np.ndarray = field(repr=False)  # [min]
 
-    # --- Time axis ---
-    time: np.ndarray = field(repr=False)            # [min]
+    C_A: np.ndarray = field(repr=False)  # [mol/L]
+    C_B: np.ndarray = field(repr=False)  # [mol/L]
+    C_E: np.ndarray = field(repr=False)  # [mol/L]
+    C_W: np.ndarray = field(repr=False)  # [mol/L]
 
-    # --- Concentration profiles ---
-    C_A: np.ndarray = field(repr=False)             # [mol/L]
-    C_B: np.ndarray = field(repr=False)             # [mol/L]
-    C_E: np.ndarray = field(repr=False)             # [mol/L]
-    C_W: np.ndarray = field(repr=False)             # [mol/L]
+    T: np.ndarray = field(repr=False)  # [K]
 
-    # --- Temperature profile ---
-    T: np.ndarray = field(repr=False)               # [K]
+    conversion: np.ndarray = field(repr=False)  # [-]
+    r_net: np.ndarray = field(repr=False)  # [mol/(L·min)]
+    Q_gen: np.ndarray = field(repr=False)  # [J/min]
+    Q_rem: np.ndarray = field(repr=False)  # [J/min]
 
-    # --- Derived quantities ---
-    conversion: np.ndarray = field(repr=False)      # [-]
-    r_net: np.ndarray = field(repr=False)           # [mol/(L·min)]
-    Q_gen: np.ndarray = field(repr=False)           # [J/min]
-    Q_rem: np.ndarray = field(repr=False)           # [J/min]
-
-    # --- Scalar KPIs ---
     final_conversion: float = 0.0
     max_temperature: float = 0.0
-    time_to_90pct: float | None = None              # [min] — None if not reached
+    time_to_90pct: float | None = None  # [min] — None if not reached
 
-    # --- Solver metadata ---
     solver_success: bool = True
     solver_message: str = ""
     n_func_evaluations: int = 0
@@ -89,31 +77,21 @@ def run_simulation(
     rtol: PositiveFloat = 1e-6,
     atol: PositiveFloat = 1e-8,
 ) -> SimulationResult:
-    """
-    Integrate the batch reactor ODEs and return a rich result object.
-
-    Parameters
-    ----------
-    See ``reactwin/configs/default_reactor.yaml`` for parameter definitions.
-
-    Returns
-    -------
-    SimulationResult
-        Time-series data and derived KPIs.
-
-    Raises
-    ------
-    RuntimeError
-        If the ODE solver fails to converge.
-    """
+    """Integrate one batch. Raise RuntimeError if the solver fails."""
     if n_points < 2:
         raise ValueError("n_points must be at least 2")
 
     rhs = build_ode_system(
-        A_f=A_f, Ea_f=Ea_f, A_r=A_r, Ea_r=Ea_r,
+        A_f=A_f,
+        Ea_f=Ea_f,
+        A_r=A_r,
+        Ea_r=Ea_r,
         delta_H_rxn=delta_H_rxn,
-        rho=rho, Cp=Cp, volume=volume,
-        UA=UA, T_jacket=T_jacket,
+        rho=rho,
+        Cp=Cp,
+        volume=volume,
+        UA=UA,
+        T_jacket=T_jacket,
         catalyst_loading=catalyst_loading,
         catalyst_activity=catalyst_activity,
     )
@@ -121,7 +99,7 @@ def run_simulation(
     y0 = [C_A0, C_B0, C_E0, C_W0, T0]
     t_eval = np.linspace(0.0, t_end, n_points)
 
-    #find crossings on the solver steps, even with sparse plot points
+    # find crossings on the solver steps, even with sparse plot points
     def conversion_target(t, y):
         return y[0] - 0.1 * C_A0
 
@@ -142,31 +120,34 @@ def run_simulation(
     if not sol.success:
         raise RuntimeError(f"ODE solver failed: {sol.message}")
 
-    # Unpack state variables
     C_A, C_B, C_E, C_W, T = sol.y
 
-    # Clip concentrations to non-negative (numerical safety)
+    # roundoff can leave a small negative concentration
     C_A = np.maximum(C_A, 0.0)
     C_B = np.maximum(C_B, 0.0)
     C_E = np.maximum(C_E, 0.0)
     C_W = np.maximum(C_W, 0.0)
 
-    # Conversion profile
     conversion: np.ndarray = np.asarray(compute_conversion(C_A, C_A0))
 
-    # Net reaction rate profile
-    r_net = np.array([
-        net_reaction_rate(
-            C_A[i], C_B[i], C_E[i], C_W[i], T[i],
-            A_f, Ea_f, A_r, Ea_r, catalyst_loading, catalyst_activity,
-        )[2]
-        for i in range(len(sol.t))
-    ])
+    r_net = np.empty_like(sol.t)
+    for i in range(len(sol.t)):
+        _, _, r_net[i] = net_reaction_rate(
+            C_A[i],
+            C_B[i],
+            C_E[i],
+            C_W[i],
+            T[i],
+            A_f,
+            Ea_f,
+            A_r,
+            Ea_r,
+            catalyst_loading,
+            catalyst_activity,
+        )
 
-    # Heat terms
     Q_gen, Q_rem = compute_heat_terms(r_net, T, delta_H_rxn, UA, T_jacket, volume)
 
-    # KPIs
     final_conversion = float(conversion[-1])
     max_temperature = float(np.max(T))
 
@@ -182,7 +163,10 @@ def run_simulation(
 
     return SimulationResult(
         time=sol.t,
-        C_A=C_A, C_B=C_B, C_E=C_E, C_W=C_W,
+        C_A=C_A,
+        C_B=C_B,
+        C_E=C_E,
+        C_W=C_W,
         T=T,
         conversion=conversion,
         r_net=r_net,

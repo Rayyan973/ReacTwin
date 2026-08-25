@@ -1,6 +1,4 @@
 """
-reactwin/safety/safety_monitor.py
-───────────────────────────────────
 Real-time safety evaluation for the batch reactor.
 
 The safety monitor evaluates operating conditions against defined limits
@@ -24,7 +22,7 @@ from reactwin.configs.config_loader import SafetyConfig
 from reactwin.simulation.solver import SimulationResult
 
 
-class Severity(str, Enum):
+class Severity(str, Enum):  # noqa: UP042 - preserve str(Severity.INFO)
     INFO = "INFO"
     WARNING = "WARNING"
     CRITICAL = "CRITICAL"
@@ -32,28 +30,7 @@ class Severity(str, Enum):
 
 @dataclass
 class SafetyWarning:
-    """
-    Structured safety warning following HAZOP convention.
-
-    Attributes
-    ----------
-    code        : str
-        Short identifier for the warning type.
-    severity    : Severity
-        INFO / WARNING / CRITICAL.
-    parameter   : str
-        Engineering parameter that triggered the warning.
-    observed    : float | str
-        Observed value.
-    limit       : float | str
-        Allowable limit.
-    cause       : str
-        Physical reason for the deviation.
-    consequence : str
-        Potential engineering consequence.
-    action      : str
-        Recommended corrective action.
-    """
+    """One limit check with its observation, consequence and suggested action."""
 
     code: str
     severity: Severity
@@ -122,20 +99,7 @@ class SafetyMonitor:
         T_jacket: float,
         t_end: float,
     ) -> SafetyReport:
-        """
-        Run all safety checks and return an aggregated report.
-
-        Parameters
-        ----------
-        result   : SimulationResult
-        UA       : float — overall heat transfer coefficient × area [J/(min·K)]
-        T_jacket : float — jacket coolant temperature [K]
-        t_end    : float — simulation duration [min]
-
-        Returns
-        -------
-        SafetyReport
-        """
+        """Check temperature, cooling, conversion and batch duration."""
         report = SafetyReport()
 
         self._check_temperature(result, report)
@@ -145,50 +109,54 @@ class SafetyMonitor:
 
         return report
 
-    # ── Individual checks ──────────────────────────────────────────────────
-
     def _check_temperature(self, result: SimulationResult, report: SafetyReport) -> None:
         """Check if reactor temperature ever exceeded the safe limit."""
-        T_max_obs = result.max_temperature
-        T_limit = self._cfg.T_max
-        margin = T_limit - T_max_obs
+        peak_temp = result.max_temperature
+        temp_limit = self._cfg.T_max
+        margin = temp_limit - peak_temp
 
-        if T_max_obs > T_limit:
-            report.add(SafetyWarning(
-                code="T-HIGH-CRIT",
-                severity=Severity.CRITICAL,
-                parameter="Reactor Temperature",
-                observed=f"{T_max_obs:.2f} K",
-                limit=f"{T_limit:.2f} K",
-                cause="The initial or simulated temperature exceeds the configured limit.",
-                consequence="The run falls outside the model's temperature envelope.",
-                action="Review the initial temperature and simulated heat balance.",
-            ))
+        if peak_temp > temp_limit:
+            report.add(
+                SafetyWarning(
+                    code="T-HIGH-CRIT",
+                    severity=Severity.CRITICAL,
+                    parameter="Reactor Temperature",
+                    observed=f"{peak_temp:.2f} K",
+                    limit=f"{temp_limit:.2f} K",
+                    cause="The initial or simulated temperature exceeds the configured limit.",
+                    consequence="The run falls outside the model's temperature envelope.",
+                    action="Review the initial temperature and simulated heat balance.",
+                )
+            )
         elif margin < 10:
-            report.add(SafetyWarning(
-                code="T-HIGH-WARN",
-                severity=Severity.WARNING,
-                parameter="Reactor Temperature",
-                observed=f"{T_max_obs:.2f} K",
-                limit=f"{T_limit:.2f} K",
-                cause="Temperature is within 10 K of the maximum allowable limit.",
-                consequence="Small perturbations could breach the safety envelope.",
-                action=(
-                    "Review UA adequacy and consider adding thermal margin by "
-                    "reducing initial temperature or catalyst loading."
-                ),
-            ))
+            report.add(
+                SafetyWarning(
+                    code="T-HIGH-WARN",
+                    severity=Severity.WARNING,
+                    parameter="Reactor Temperature",
+                    observed=f"{peak_temp:.2f} K",
+                    limit=f"{temp_limit:.2f} K",
+                    cause="Temperature is within 10 K of the maximum allowable limit.",
+                    consequence="Small perturbations could breach the safety envelope.",
+                    action=(
+                        "Review UA adequacy and consider adding thermal margin by "
+                        "reducing initial temperature or catalyst loading."
+                    ),
+                )
+            )
         else:
-            report.add(SafetyWarning(
-                code="T-OK",
-                severity=Severity.INFO,
-                parameter="Reactor Temperature",
-                observed=f"{T_max_obs:.2f} K",
-                limit=f"{T_limit:.2f} K",
-                cause="Peak temperature is within the configured limit.",
-                consequence="The model retains at least 10 K of margin.",
-                action="Continue monitoring; reassess at scale.",
-            ))
+            report.add(
+                SafetyWarning(
+                    code="T-OK",
+                    severity=Severity.INFO,
+                    parameter="Reactor Temperature",
+                    observed=f"{peak_temp:.2f} K",
+                    limit=f"{temp_limit:.2f} K",
+                    cause="Peak temperature is within the configured limit.",
+                    consequence="The model retains at least 10 K of margin.",
+                    action="Continue monitoring; reassess at scale.",
+                )
+            )
 
     def _check_cooling_adequacy(
         self,
@@ -198,48 +166,54 @@ class SafetyMonitor:
         report: SafetyReport,
     ) -> None:
         """Check if the cooling jacket can handle peak heat generation."""
-        UA_limit = self._cfg.UA_min_sufficient
-        #compare both duties at the same time
+        ua_limit = self._cfg.UA_min_sufficient
+        # compare both duties at the same time
         i = int(np.argmax(result.Q_gen - result.Q_rem))
         generated = result.Q_gen[i]
         removed = result.Q_rem[i]
 
-        if UA < UA_limit:
-            report.add(SafetyWarning(
-                code="UA-LOW-CRIT",
-                severity=Severity.CRITICAL,
-                parameter="Heat Transfer Coefficient UA",
-                observed=f"{UA:.1f} J/(min·K)",
-                limit=f"{UA_limit:.1f} J/(min·K)",
-                cause="UA is below the configured minimum.",
-                consequence="The model may accumulate heat during an exothermic reaction.",
-                action="Compare simulated jacket duties at different UA values.",
-            ))
+        if UA < ua_limit:
+            report.add(
+                SafetyWarning(
+                    code="UA-LOW-CRIT",
+                    severity=Severity.CRITICAL,
+                    parameter="Heat Transfer Coefficient UA",
+                    observed=f"{UA:.1f} J/(min·K)",
+                    limit=f"{ua_limit:.1f} J/(min·K)",
+                    cause="UA is below the configured minimum.",
+                    consequence="The model may accumulate heat during an exothermic reaction.",
+                    action="Compare simulated jacket duties at different UA values.",
+                )
+            )
         elif generated > removed:
-            report.add(SafetyWarning(
-                code="COOLING-DEFICIT",
-                severity=Severity.WARNING,
-                parameter="Cooling Balance",
-                observed=f"Q_gen = {generated:.0f} J/min",
-                limit=f"Q_rem = {removed:.0f} J/min",
-                cause=f"Heat generation exceeds removal at {result.time[i]:.2f} min.",
-                consequence="The model predicts a temperature rise at this point.",
-                action=(
-                    "Evaluate whether the temperature rise is acceptable within safety limits. "
-                    "If not, increase UA or reduce heat generation rate."
-                ),
-            ))
+            report.add(
+                SafetyWarning(
+                    code="COOLING-DEFICIT",
+                    severity=Severity.WARNING,
+                    parameter="Cooling Balance",
+                    observed=f"Q_gen = {generated:.0f} J/min",
+                    limit=f"Q_rem = {removed:.0f} J/min",
+                    cause=f"Heat generation exceeds removal at {result.time[i]:.2f} min.",
+                    consequence="The model predicts a temperature rise at this point.",
+                    action=(
+                        "Evaluate whether the temperature rise is acceptable within safety limits. "
+                        "If not, increase UA or reduce heat generation rate."
+                    ),
+                )
+            )
         else:
-            report.add(SafetyWarning(
-                code="COOLING-OK",
-                severity=Severity.INFO,
-                parameter="Cooling Balance",
-                observed=f"Q_rem = {removed:.0f} J/min",
-                limit=f"Q_gen = {generated:.0f} J/min",
-                cause="Removal meets or exceeds generation at every output point.",
-                consequence="No deficit in the sampled heat balance.",
-                action="Review the heat balance after changing conditions.",
-            ))
+            report.add(
+                SafetyWarning(
+                    code="COOLING-OK",
+                    severity=Severity.INFO,
+                    parameter="Cooling Balance",
+                    observed=f"Q_rem = {removed:.0f} J/min",
+                    limit=f"Q_gen = {generated:.0f} J/min",
+                    cause="Removal meets or exceeds generation at every output point.",
+                    consequence="No deficit in the sampled heat balance.",
+                    action="Review the heat balance after changing conditions.",
+                )
+            )
 
     def _check_conversion(
         self,
@@ -248,56 +222,64 @@ class SafetyMonitor:
         report: SafetyReport,
     ) -> None:
         """Check if final conversion meets the minimum specification."""
-        X_final = result.final_conversion
-        X_limit = self._cfg.X_min
+        conversion = result.final_conversion
+        target = self._cfg.X_min
 
-        if X_final < X_limit * 0.5:
-            report.add(SafetyWarning(
-                code="X-CRIT-LOW",
-                severity=Severity.CRITICAL,
-                parameter="Final Conversion",
-                observed=f"{X_final * 100:.1f}%",
-                limit=f"{X_limit * 100:.1f}%",
-                cause=(
-                    "Conversion is severely below specification — less than 50 % "
-                    "of the target.  This may indicate incorrect kinetic parameters, "
-                    "excessive reverse reaction, or insufficient batch time."
-                ),
-                consequence=(
-                    "Product yield too low for economic or quality specifications. "
-                    "Significant unreacted feed will require recovery or disposal."
-                ),
-                action=(
-                    "Review kinetic parameters (Ea_f, A_f), check equilibrium constant "
-                    "at operating temperature, extend batch time, increase catalyst "
-                    "loading, or consider water removal to shift equilibrium."
-                ),
-            ))
-        elif X_final < X_limit:
-            report.add(SafetyWarning(
-                code="X-LOW-WARN",
-                severity=Severity.WARNING,
-                parameter="Final Conversion",
-                observed=f"{X_final * 100:.1f}%",
-                limit=f"{X_limit * 100:.1f}%",
-                cause="Conversion did not reach the minimum specified target.",
-                consequence="Reduced yield; may require additional batch time or post-processing.",
-                action=(
-                    "Extend simulation time, increase temperature (if safe), "
-                    "or increase catalyst loading."
-                ),
-            ))
+        if conversion < target * 0.5:
+            report.add(
+                SafetyWarning(
+                    code="X-CRIT-LOW",
+                    severity=Severity.CRITICAL,
+                    parameter="Final Conversion",
+                    observed=f"{conversion * 100:.1f}%",
+                    limit=f"{target * 100:.1f}%",
+                    cause=(
+                        "Conversion is severely below specification — less than 50 % "
+                        "of the target.  This may indicate incorrect kinetic parameters, "
+                        "excessive reverse reaction, or insufficient batch time."
+                    ),
+                    consequence=(
+                        "Product yield too low for economic or quality specifications. "
+                        "Significant unreacted feed will require recovery or disposal."
+                    ),
+                    action=(
+                        "Review kinetic parameters (Ea_f, A_f), check equilibrium constant "
+                        "at operating temperature, extend batch time, increase catalyst "
+                        "loading, or consider water removal to shift equilibrium."
+                    ),
+                )
+            )
+        elif conversion < target:
+            report.add(
+                SafetyWarning(
+                    code="X-LOW-WARN",
+                    severity=Severity.WARNING,
+                    parameter="Final Conversion",
+                    observed=f"{conversion * 100:.1f}%",
+                    limit=f"{target * 100:.1f}%",
+                    cause="Conversion did not reach the minimum specified target.",
+                    consequence=(
+                        "Reduced yield; may require additional batch time or post-processing."
+                    ),
+                    action=(
+                        "Extend simulation time, increase temperature (if safe), "
+                        "or increase catalyst loading."
+                    ),
+                )
+            )
         else:
-            report.add(SafetyWarning(
-                code="X-OK",
-                severity=Severity.INFO,
-                parameter="Final Conversion",
-                observed=f"{X_final * 100:.1f}%",
-                limit=f"{X_limit * 100:.1f}%",
-                cause="Conversion meets or exceeds the target specification.",
-                consequence="Acceptable product yield.",
-                action="No corrective action required.",
-            ))
+            report.add(
+                SafetyWarning(
+                    code="X-OK",
+                    severity=Severity.INFO,
+                    parameter="Final Conversion",
+                    observed=f"{conversion * 100:.1f}%",
+                    limit=f"{target * 100:.1f}%",
+                    cause="Conversion meets or exceeds the target specification.",
+                    consequence="Acceptable product yield.",
+                    action="No corrective action required.",
+                )
+            )
 
     def _check_reaction_time(
         self,
@@ -310,31 +292,35 @@ class SafetyMonitor:
         t90 = result.time_to_90pct
 
         if t_end > t_limit:
-            report.add(SafetyWarning(
-                code="TIME-LONG",
-                severity=Severity.WARNING,
-                parameter="Batch Duration",
-                observed=f"{t_end:.1f} min",
-                limit=f"{t_limit:.1f} min",
-                cause="Simulation time exceeds the practical batch duration limit.",
-                consequence=(
-                    "Long batch times reduce throughput and increase operating costs. "
-                    "Risk of side reactions or product degradation."
-                ),
-                action=(
-                    "Increase temperature (if thermally safe), increase catalyst "
-                    "loading, or consider continuous processing."
-                ),
-            ))
+            report.add(
+                SafetyWarning(
+                    code="TIME-LONG",
+                    severity=Severity.WARNING,
+                    parameter="Batch Duration",
+                    observed=f"{t_end:.1f} min",
+                    limit=f"{t_limit:.1f} min",
+                    cause="Simulation time exceeds the practical batch duration limit.",
+                    consequence=(
+                        "Long batch times reduce throughput and increase operating costs. "
+                        "Risk of side reactions or product degradation."
+                    ),
+                    action=(
+                        "Increase temperature (if thermally safe), increase catalyst "
+                        "loading, or consider continuous processing."
+                    ),
+                )
+            )
 
         if t90 is None and result.final_conversion < 0.90:
-            report.add(SafetyWarning(
-                code="90PCT-NOT-REACHED",
-                severity=Severity.WARNING,
-                parameter="Time to 90% Conversion",
-                observed="Not reached",
-                limit=f"{t_end:.1f} min",
-                cause="The reaction did not achieve 90 % conversion within the batch window.",
-                consequence="Batch efficiency below target; lower product yield.",
-                action="Extend batch time or increase kinetic driving force.",
-            ))
+            report.add(
+                SafetyWarning(
+                    code="90PCT-NOT-REACHED",
+                    severity=Severity.WARNING,
+                    parameter="Time to 90% Conversion",
+                    observed="Not reached",
+                    limit=f"{t_end:.1f} min",
+                    cause="The reaction did not achieve 90 % conversion within the batch window.",
+                    consequence="Batch efficiency below target; lower product yield.",
+                    action="Extend batch time or increase kinetic driving force.",
+                )
+            )

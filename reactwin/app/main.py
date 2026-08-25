@@ -1,6 +1,4 @@
 """
-reactwin/app/main.py
-──────────────────────
 ReacTwin Streamlit Dashboard — Main Application Entry Point
 
 Architecture:
@@ -16,20 +14,17 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-# Ensure package is importable when launched via `streamlit run`
+# streamlit adds the script folder, so include the project root too
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import streamlit as st
 from yaml import YAMLError
 
 from reactwin.app.sidebar import render_sidebar
-from reactwin.app.tab_simulation import render_simulation_tab
-from reactwin.app.tab_scaleup import render_scaleup_tab
-from reactwin.app.tab_safety import render_safety_tab
 from reactwin.app.tab_report import render_report_tab
-
-
-# ─── Page config (must be first Streamlit call) ────────────────────────────────
+from reactwin.app.tab_safety import render_safety_tab
+from reactwin.app.tab_scaleup import render_scaleup_tab
+from reactwin.app.tab_simulation import render_simulation_tab
 
 st.set_page_config(
     page_title="ReacTwin | Batch Esterification Digital Twin",
@@ -45,23 +40,22 @@ st.set_page_config(
 )
 
 
-# ─── Global CSS ────────────────────────────────────────────────────────────────
-
-st.markdown("""
+st.markdown(
+    """
 <style>
-/* ── Import Google Font ── */
+/* import google font */
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
 
-/* ── Root overrides ── */
+/* root overrides */
 html, body, [class*="css"] {
     font-family: 'Inter', -apple-system, sans-serif !important;
 }
 
-/* ── Background ── */
+/* background */
 .stApp { background: #0d1117; }
 section[data-testid="stSidebar"] { background: #161b22 !important; }
 
-/* ── Sidebar header ── */
+/* sidebar header */
 .sidebar-logo {
     text-align: center;
     padding: 1rem 0 1.5rem 0;
@@ -82,7 +76,7 @@ section[data-testid="stSidebar"] { background: #161b22 !important; }
     font-family: 'JetBrains Mono', monospace;
 }
 
-/* ── KPI cards ── */
+/* kpi cards */
 .kpi-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
@@ -120,7 +114,7 @@ section[data-testid="stSidebar"] { background: #161b22 !important; }
 .kpi-delta-up   { color: #3fb950; font-size: 0.8rem; }
 .kpi-delta-down { color: #f85149; font-size: 0.8rem; }
 
-/* ── Section headers ── */
+/* section headers */
 .section-header {
     display: flex;
     align-items: center;
@@ -138,7 +132,7 @@ section[data-testid="stSidebar"] { background: #161b22 !important; }
     letter-spacing: 0.04em;
 }
 
-/* ── Warning cards ── */
+/* warning cards */
 .warning-card {
     border-radius: 8px;
     padding: 1rem 1.2rem;
@@ -151,7 +145,7 @@ section[data-testid="stSidebar"] { background: #161b22 !important; }
 .warning-title { font-weight: 600; font-size: 0.9rem; margin-bottom: 0.4rem; }
 .warning-row   { font-size: 0.83rem; color: #c9d1d9; margin: 0.2rem 0; }
 
-/* ── Status badge ── */
+/* status badge */
 .status-badge {
     display: inline-block;
     padding: 0.3rem 0.9rem;
@@ -164,7 +158,7 @@ section[data-testid="stSidebar"] { background: #161b22 !important; }
 .status-WARNING  { background: rgba(240,136,62,0.2); color: #f0883e; }
 .status-CRITICAL { background: rgba(248,81,73,0.2);  color: #f85149; }
 
-/* ── Tabs ── */
+/* tabs */
 .stTabs [data-baseweb="tab-list"] {
     background: #161b22;
     border-radius: 8px;
@@ -183,7 +177,7 @@ section[data-testid="stSidebar"] { background: #161b22 !important; }
     color: #58a6ff !important;
 }
 
-/* ── Inputs ── */
+/* inputs */
 [data-testid="stNumberInput"] input,
 [data-testid="stTextInput"] input,
 [data-testid="stSelectbox"] {
@@ -194,14 +188,14 @@ section[data-testid="stSidebar"] { background: #161b22 !important; }
 }
 [data-testid="stSlider"] .st-bo { background: #58a6ff; }
 
-/* ── Plotly chart container ── */
+/* plotly chart container */
 [data-testid="stPlotlyChart"] {
     border: 1px solid #21262d;
     border-radius: 10px;
     overflow: hidden;
 }
 
-/* ── Main header ── */
+/* main header */
 .main-header {
     background: linear-gradient(135deg, #161b22 0%, #0d1117 100%);
     border: 1px solid #30363d;
@@ -222,7 +216,7 @@ section[data-testid="stSidebar"] { background: #161b22 !important; }
     font-family: 'JetBrains Mono', monospace;
 }
 
-/* ── Reaction equation ── */
+/* reaction equation */
 .reaction-eq {
     background: #161b22;
     border: 1px solid #30363d;
@@ -235,49 +229,53 @@ section[data-testid="stSidebar"] { background: #161b22 !important; }
     margin: 0.5rem 0 1rem 0;
 }
 
-/* ── Assumption expander ── */
+/* assumption expander */
 details summary { color: #8b949e; cursor: pointer; font-size: 0.85rem; }
 </style>
-""", unsafe_allow_html=True)
+""",
+    unsafe_allow_html=True,
+)
 
 
 def main() -> None:
     """Entry point for `streamlit run reactwin/app/main.py`."""
 
-    # ── Sidebar ────────────────────────────────────────────────────────────────
     try:
         params = render_sidebar()
     except (ValueError, YAMLError, OSError, st.errors.StreamlitAPIException) as exc:
         st.error(f"Check the reactor configuration and sidebar limits. {exc}")
         return
 
-    # ── Main header ────────────────────────────────────────────────────────────
-    st.markdown(f"""
+    st.markdown(
+        f"""
     <div class="main-header">
         <h1>⚗️ ReacTwin</h1>
         <p>A Digital Twin for Batch Esterification Reactor Analysis &nbsp;·&nbsp;
-           A + B ⇌ Ester + Water &nbsp;·&nbsp; {params['solver_method']} ODE Solver</p>
+           A + B ⇌ Ester + Water &nbsp;·&nbsp; {params["solver_method"]} ODE Solver</p>
     </div>
-    """, unsafe_allow_html=True)
+    """,
+        unsafe_allow_html=True,
+    )
 
-    # ── Navigation tabs ─────────────────────────────────────────────────────────
-    tab1, tab2, tab3, tab4 = st.tabs([
-        "🔬 Simulation",
-        "📐 Scale-Up Analysis",
-        "🛡️ Safety Report",
-        "📄 Export Report",
-    ])
+    simulation, scaleup, safety, export = st.tabs(
+        [
+            "🔬 Simulation",
+            "📐 Scale-Up Analysis",
+            "🛡️ Safety Report",
+            "📄 Export Report",
+        ]
+    )
 
-    with tab1:
+    with simulation:
         render_simulation_tab(params)
 
-    with tab2:
+    with scaleup:
         render_scaleup_tab(params)
 
-    with tab3:
+    with safety:
         render_safety_tab(params)
 
-    with tab4:
+    with export:
         render_report_tab(params)
 
 

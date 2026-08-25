@@ -1,85 +1,73 @@
-# ─────────────────────────────────────────────────────────────────────────────
-# ReacTwin Default Reactor Configuration
-# ─────────────────────────────────────────────────────────────────────────────
-# Reaction:  A + B ⇌ Ester + Water  (generic reversible esterification)
-# All SI units unless noted explicitly.
-# ─────────────────────────────────────────────────────────────────────────────
+# A + B ⇌ Ester + Water
+# use litres, minutes and kelvin throughout
 
-# --- Reaction Kinetics ---
 kinetics:
-  # Forward reaction pre-exponential factor [L/(mol·min)]
+  # forward reaction pre-exponential factor [L/(mol·min)]
   A_f: 1.0e7
-  # Reverse reaction pre-exponential factor [L/(mol·min)]
+  # reverse reaction pre-exponential factor [L/(mol·min)]
   A_r: 1.0e5
-  # Forward activation energy [J/mol]
+  # forward activation energy [J/mol]
   Ea_f: 60000.0
-  # Reverse activation energy [J/mol]
+  # reverse activation energy [J/mol]
   Ea_r: 75000.0
-  # Heat of reaction [J/mol] (negative = exothermic)
+  # heat of reaction [J/mol] (negative = exothermic)
   delta_H_rxn: -50000.0
 
-# --- Initial Conditions ---
 initial_conditions:
-  # Initial concentration of reactant A [mol/L]
+  # initial concentration of reactant A [mol/L]
   C_A0: 2.0
-  # Initial concentration of reactant B [mol/L]
+  # initial concentration of reactant B [mol/L]
   C_B0: 2.0
-  # Initial concentration of Ester [mol/L]
+  # initial concentration of Ester [mol/L]
   C_E0: 0.0
-  # Initial concentration of Water [mol/L]
+  # initial concentration of Water [mol/L]
   C_W0: 0.0
-  # Initial reactor temperature [K]
+  # initial reactor temperature [K]
   T0: 350.0
 
-# --- Reactor Configuration ---
 reactor:
-  # Reactor volume [L]
+  # reactor volume [L]
   volume: 10.0
-  # Catalyst loading [kg/L]
+  # catalyst loading [kg/L]
   catalyst_loading: 0.05
-  # Catalyst activity factor (dimensionless, scales forward rate)
+  # catalyst activity factor (dimensionless, scales forward rate)
   catalyst_activity: 1.0
-  # Mixture density [g/L]
+  # mixture density [g/L]
   rho: 900.0
-  # Mixture heat capacity [J/(g·K)]
+  # mixture heat capacity [J/(g·K)]
   Cp: 2.0
 
-# --- Cooling Jacket ---
 jacket:
-  # Jacket coolant temperature [K]
+  # jacket coolant temperature [K]
   T_jacket: 300.0
-  # Overall heat-transfer coefficient × area [J/(min·K)]
+  # overall heat-transfer coefficient × area [J/(min·K)]
   UA: 500.0
 
-# --- Safety Limits ---
 safety:
-  # Maximum allowable temperature [K]
+  # maximum allowable temperature [K]
   T_max: 400.0
-  # Minimum acceptable conversion at end of batch [-]
+  # minimum acceptable conversion at end of batch [-]
   X_min: 0.70
-  # Maximum practical batch duration [min]
+  # maximum practical batch duration [min]
   t_max_practical: 300.0
-  # Minimum UA to be considered "sufficient cooling" [J/(min·K)]
+  # minimum UA for the cooling check [J/(min·K)]
   UA_min_sufficient: 100.0
 
-# --- Simulation Settings ---
 simulation:
-  # Total simulation time [min]
+  # total simulation time [min]
   t_end: 120.0
-  # Number of output time points
+  # number of output time points
   n_points: 500
   # ODE solver method (Radau recommended for stiff systems)
   solver_method: "Radau"
-  # Relative tolerance
+  # relative tolerance
   rtol: 1.0e-6
-  # Absolute tolerance
+  # absolute tolerance
   atol: 1.0e-8
 
-# --- Scale-Up Scenarios ---
 scaleup:
   volumes: [10, 100, 1000]   # [L]
 
-# --- Report Settings ---
 report:
   output_dir: "reports/output"
   include_plots: true

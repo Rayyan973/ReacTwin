@@ -1,6 +1,4 @@
 """
-reactwin/app/tab_report.py
-────────────────────────────
 Export Report tab — generate and download HTML report.
 """
 
@@ -12,11 +10,11 @@ from reactwin.app.ui_helpers import section_header
 from reactwin.configs.config_loader import ReactorSimConfig
 from reactwin.reports.report_generator import ReportGenerator
 from reactwin.visualization.plots import (
-    plot_conversion_vs_time,
-    plot_temperature_vs_time,
     plot_concentrations_vs_time,
-    plot_reaction_rate_vs_time,
+    plot_conversion_vs_time,
     plot_heat_terms_vs_time,
+    plot_reaction_rate_vs_time,
+    plot_temperature_vs_time,
 )
 
 
@@ -50,7 +48,6 @@ def render_report_tab(params: dict) -> None:
         cfg.report.author = author
         cfg.report.include_plots = include_plots
 
-        # Collect figures
         figures = {}
         if include_plots:
             figures = {
@@ -69,14 +66,17 @@ def render_report_tab(params: dict) -> None:
             generator = ReportGenerator(cfg, result, safety_report, figures)
             html_content = generator.generate_html()
 
-        st.session_state["generated_report"] = (html_content, generator.generate_markdown(), generator.filename)
+        st.session_state["generated_report"] = (
+            html_content,
+            generator.generate_markdown(),
+            generator.filename,
+        )
         st.session_state["report_inputs"] = report_inputs
 
     if "generated_report" in st.session_state:
         html_content, markdown, filename = st.session_state["generated_report"]
         st.success("✅ Report generated successfully!")
 
-        # Download button
         st.download_button(
             label="⬇️ Download HTML Report",
             data=html_content.encode("utf-8"),
@@ -85,7 +85,6 @@ def render_report_tab(params: dict) -> None:
             width="stretch",
         )
 
-        # Preview markdown
         section_header("👁️", "Report Preview")
         with st.expander("View Markdown Report", expanded=False):
             st.markdown(markdown)

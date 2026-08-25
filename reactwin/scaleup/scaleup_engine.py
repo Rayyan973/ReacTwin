@@ -1,6 +1,4 @@
 """
-reactwin/scaleup/scaleup_engine.py
-────────────────────────────────────
 Scale-up analysis for the batch esterification reactor.
 
 Engineering background:
@@ -38,15 +36,15 @@ from reactwin.simulation.solver import SimulationResult
 class ScaleupScenario:
     """Results for a single scale-up volume."""
 
-    volume: float                           # [L]
-    label: str                              # e.g. "10 L"
+    volume: float  # [L]
+    label: str  # e.g. "10 L"
     result: SimulationResult
-    ua_scaled: float                        # [J/(min·K)] — scaled UA
+    ua_scaled: float  # [J/(min·K)] — scaled UA
     max_temperature: float = field(init=False)
     final_conversion: float = field(init=False)
     time_to_90pct: float | None = field(init=False)
-    peak_q_gen: float = field(init=False)   # [J/min]
-    peak_q_rem: float = field(init=False)   # [J/min]
+    peak_q_gen: float = field(init=False)  # [J/min]
+    peak_q_rem: float = field(init=False)  # [J/min]
 
     def __post_init__(self) -> None:
         self.max_temperature = self.result.max_temperature
@@ -57,42 +55,12 @@ class ScaleupScenario:
 
 
 def _scale_ua(ua_base: float, v_base: float, v_scaled: float) -> float:
-    """
-    Scale heat-transfer coefficient × area using geometric similarity.
-
-    UA ∝ A_surface ∝ V^(2/3)
-
-    Parameters
-    ----------
-    ua_base   : float
-        Baseline UA [J/(min·K)].
-    v_base    : float
-        Baseline volume [L].
-    v_scaled  : float
-        Target volume [L].
-
-    Returns
-    -------
-    float
-        Scaled UA [J/(min·K)].
-    """
+    """Scale UA in J/(min·K) in proportion to jacket area."""
     return ua_base * (v_scaled / v_base) ** (2 / 3)
 
 
 def run_scaleup_analysis(config: ReactorSimConfig) -> list[ScaleupScenario]:
-    """
-    Run batch reactor simulation at each scale-up volume.
-
-    Parameters
-    ----------
-    config : ReactorSimConfig
-        Base configuration (V = config.reactor.volume is the reference).
-
-    Returns
-    -------
-    list[ScaleupScenario]
-        One scenario per volume in config.scaleup.volumes.
-    """
+    """Run the same batch at each volume with geometrically scaled UA."""
     reactor = BatchReactor(config)
     v_base = config.reactor.volume
     ua_base = config.jacket.UA
@@ -103,41 +71,42 @@ def run_scaleup_analysis(config: ReactorSimConfig) -> list[ScaleupScenario]:
         ua_scaled = _scale_ua(ua_base, v_base, vol)
         label = f"{int(vol)} L" if vol == int(vol) else f"{vol} L"
 
-        result = reactor.run(overrides={
-            "volume": vol,
-            "UA": ua_scaled,
-        })
+        result = reactor.run(
+            overrides={
+                "volume": vol,
+                "UA": ua_scaled,
+            }
+        )
 
-        scenarios.append(ScaleupScenario(
-            volume=vol,
-            label=label,
-            result=result,
-            ua_scaled=ua_scaled,
-        ))
+        scenarios.append(
+            ScaleupScenario(
+                volume=vol,
+                label=label,
+                result=result,
+                ua_scaled=ua_scaled,
+            )
+        )
 
     return scenarios
 
 
 def scaleup_summary_table(scenarios: list[ScaleupScenario]) -> list[dict]:
-    """
-    Build a list-of-dicts suitable for a Pandas DataFrame or Streamlit table.
-
-    Returns
-    -------
-    list[dict]
-        Each dict contains KPIs for one scale-up scenario.
-    """
+    """Build one row of display values per volume."""
     rows = []
     for s in scenarios:
-        rows.append({
-            "Volume [L]": s.volume,
-            "UA [J/(min·K)]": round(s.ua_scaled, 1),
-            "Max Temp [K]": round(s.max_temperature, 2),
-            "Final Conversion [%]": round(s.final_conversion * 100, 2),
-            "Time to 90% [min]": round(s.time_to_90pct, 1) if s.time_to_90pct else "Not reached",
-            "Peak Q_gen [J/min]": round(s.peak_q_gen, 0),
-            "Peak Q_rem [J/min]": round(s.peak_q_rem, 0),
-        })
+        rows.append(
+            {
+                "Volume [L]": s.volume,
+                "UA [J/(min·K)]": round(s.ua_scaled, 1),
+                "Max Temp [K]": round(s.max_temperature, 2),
+                "Final Conversion [%]": round(s.final_conversion * 100, 2),
+                "Time to 90% [min]": round(s.time_to_90pct, 1)
+                if s.time_to_90pct
+                else "Not reached",
+                "Peak Q_gen [J/min]": round(s.peak_q_gen, 0),
+                "Peak Q_rem [J/min]": round(s.peak_q_rem, 0),
+            }
+        )
     return rows
 
 

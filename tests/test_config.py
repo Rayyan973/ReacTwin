@@ -1,13 +1,11 @@
 """
-tests/test_config.py
-──────────────────────
 Tests for configuration loading and validation.
 """
 
 import pytest
 from pydantic import ValidationError
 
-from reactwin.configs.config_loader import load_config, ReactorSimConfig
+from reactwin.configs.config_loader import ReactorSimConfig, load_config
 
 
 class TestConfigLoading:
@@ -37,14 +35,17 @@ class TestConfigLoading:
         assert len(cfg.scaleup.volumes) >= 2
 
 
-@pytest.mark.parametrize("section,key,value", [
-    ("initial_conditions", "C_A0", 0),
-    ("jacket", "UA", float("inf")),
-    ("jacket", "Ua", 45),
-    ("simulation", "solver_method", "radau"),
-    ("scaleup", "volumes", [10, -5]),
-    ("scaleup", "volumes", [10, 10]),
-])
+@pytest.mark.parametrize(
+    "section,key,value",
+    [
+        ("initial_conditions", "C_A0", 0),
+        ("jacket", "UA", float("inf")),
+        ("jacket", "Ua", 45),
+        ("simulation", "solver_method", "radau"),
+        ("scaleup", "volumes", [10, -5]),
+        ("scaleup", "volumes", [10, 10]),
+    ],
+)
 def test_bad_config(section, key, value):
     data = load_config().model_dump()
     data[section][key] = value

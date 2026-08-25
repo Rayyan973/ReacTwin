@@ -1,6 +1,4 @@
 """
-reactwin/configs/config_loader.py
-──────────────────────────────────
 Typed configuration system using Pydantic v2.
 
 Loads YAML → validates → provides typed access throughout the package.
@@ -13,9 +11,6 @@ from typing import Any, Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, PositiveFloat, model_validator
-
-
-# ─── Sub-models ──────────────────────────────────────────────────────────────
 
 
 class ConfigSection(BaseModel):
@@ -87,7 +82,7 @@ class ScaleupConfig(ConfigSection):
     volumes: list[PositiveFloat] = Field(description="Reactor volumes to compare [L]")
 
     @model_validator(mode="after")
-    def at_least_two_volumes(self) -> "ScaleupConfig":
+    def at_least_two_volumes(self) -> ScaleupConfig:
         if len(self.volumes) < 2:
             raise ValueError("scaleup.volumes must contain at least 2 entries")
         if len(set(self.volumes)) != len(self.volumes):
@@ -103,16 +98,8 @@ class ReportConfig(ConfigSection):
     author: str = Field(description="Report author name")
 
 
-# ─── Root model ──────────────────────────────────────────────────────────────
-
-
 class ReactorSimConfig(ConfigSection):
-    """
-    Root configuration model.
-
-    All sub-sections are validated on load; callers get typed access
-    without defensive dict lookups throughout the codebase.
-    """
+    """All settings for a batch, including limits and report options."""
 
     kinetics: KineticsConfig
     initial_conditions: InitialConditionsConfig
@@ -124,33 +111,11 @@ class ReactorSimConfig(ConfigSection):
     report: ReportConfig
 
 
-# ─── Loader ──────────────────────────────────────────────────────────────────
-
 _DEFAULT_CONFIG_PATH = Path(__file__).parent / "default_reactor.yaml"
 
 
 def load_config(path: str | Path | None = None) -> ReactorSimConfig:
-    """
-    Load and validate a YAML configuration file.
-
-    Parameters
-    ----------
-    path:
-        Path to a YAML config file.  Defaults to the bundled
-        ``default_reactor.yaml`` when ``None``.
-
-    Returns
-    -------
-    ReactorSimConfig
-        Fully validated, typed configuration object.
-
-    Raises
-    ------
-    FileNotFoundError
-        If the supplied path does not exist.
-    pydantic.ValidationError
-        If any field fails validation.
-    """
+    """Read a YAML file and validate each section. Use the bundled file by default."""
     config_path = Path(path) if path else _DEFAULT_CONFIG_PATH
 
     if not config_path.exists():

@@ -1,6 +1,4 @@
 """
-reactwin/app/tab_simulation.py
-────────────────────────────────
 Simulation tab — KPI cards + all 5 Plotly charts.
 """
 
@@ -10,8 +8,8 @@ import streamlit as st
 
 from reactwin.app.ui_helpers import render_kpi_cards, run_simulation_cached, section_header
 from reactwin.visualization.plots import (
-    plot_conversion_vs_time,
     plot_concentrations_vs_time,
+    plot_conversion_vs_time,
     plot_heat_terms_vs_time,
     plot_reaction_rate_vs_time,
     plot_temperature_vs_time,
@@ -21,15 +19,17 @@ from reactwin.visualization.plots import (
 def render_simulation_tab(params: dict) -> None:
     """Render the main Simulation tab content."""
 
-    st.markdown("""
+    st.markdown(
+        """
     <div class="reaction-eq">
         A (Acid) + B (Alcohol) ⇌ Ester + Water &nbsp;&nbsp;|&nbsp;&nbsp;
         r = (1 + loading·activity)·k_f·[A]·[B] − k_r·[E]·[W] &nbsp;&nbsp;|&nbsp;&nbsp;
         k(T) = A·exp(−Ea/RT)
     </div>
-    """, unsafe_allow_html=True)
+    """,
+        unsafe_allow_html=True,
+    )
 
-    # ── Run simulation ─────────────────────────────────────────────────────────
     with st.spinner(f"⚙️ Solving ODE system ({params['solver_method']})…"):
         try:
             result = run_simulation_cached(params)
@@ -39,15 +39,12 @@ def render_simulation_tab(params: dict) -> None:
             st.error(f"❌ Solver failed: {exc}")
             st.stop()
 
-    # Store result in session state for other tabs
     st.session_state["result"] = result
     st.session_state["params"] = params
 
-    # ── KPI cards ──────────────────────────────────────────────────────────────
     section_header("📊", "Engineering KPIs")
     render_kpi_cards(result, params["T_jacket"], params["_safety_X_min"])
 
-    # ── Simulation summary ─────────────────────────────────────────────────────
     section_header("📋", "Simulation Summary")
     col1, col2, col3 = st.columns(3)
     with col1:
@@ -60,7 +57,6 @@ def render_simulation_tab(params: dict) -> None:
         st.metric("Solver Status", "✓ Converged" if result.solver_success else "✗ Failed")
         st.metric("Reactor Volume", f"{params['volume']:.1f} L")
 
-    # ── Engineering assumptions expander ──────────────────────────────────────
     with st.expander("📝 Engineering Assumptions", expanded=False):
         st.markdown("""
         1. **Ideal liquid-phase mixture** — activity coefficients = 1
@@ -73,22 +69,21 @@ def render_simulation_tab(params: dict) -> None:
         8. **Catalyst as linear rate enhancer** — activity factor scales r_f
         """)
 
-    # ── Charts ─────────────────────────────────────────────────────────────────
     section_header("📈", "Simulation Charts")
 
     chart_col1, chart_col2 = st.columns(2)
 
     with chart_col1:
-        fig_X = plot_conversion_vs_time(result)
-        st.plotly_chart(fig_X, width="stretch", key="chart_conversion")
+        fig_conversion = plot_conversion_vs_time(result)
+        st.plotly_chart(fig_conversion, width="stretch", key="chart_conversion")
 
     with chart_col2:
-        fig_T = plot_temperature_vs_time(
+        fig_temp = plot_temperature_vs_time(
             result,
             T_max_safe=params["_safety_T_max"],
             T_jacket=params["T_jacket"],
         )
-        st.plotly_chart(fig_T, width="stretch", key="chart_temperature")
+        st.plotly_chart(fig_temp, width="stretch", key="chart_temperature")
 
     fig_conc = plot_concentrations_vs_time(result)
     st.plotly_chart(fig_conc, width="stretch", key="chart_concentrations")

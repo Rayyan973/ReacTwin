@@ -1,6 +1,4 @@
 """
-tests/test_solver.py
-──────────────────────
 Integration and unit tests for the ODE solver.
 
 Validates:
@@ -10,25 +8,37 @@ Validates:
 - Final-state KPIs
 """
 
-import pytest
 import numpy as np
+import pytest
 
-from reactwin.simulation.solver import run_simulation, SimulationResult
+from reactwin.simulation.solver import SimulationResult, run_simulation
 
 
 @pytest.fixture
 def base_params():
     return dict(
-        A_f=1e7, Ea_f=60_000, A_r=1e5, Ea_r=75_000,
+        A_f=1e7,
+        Ea_f=60_000,
+        A_r=1e5,
+        Ea_r=75_000,
         delta_H_rxn=-50_000,
-        C_A0=2.0, C_B0=2.0, C_E0=0.0, C_W0=0.0,
+        C_A0=2.0,
+        C_B0=2.0,
+        C_E0=0.0,
+        C_W0=0.0,
         T0=350.0,
-        rho=900.0, Cp=2.0,
+        rho=900.0,
+        Cp=2.0,
         volume=10.0,
-        UA=500.0, T_jacket=300.0,
-        catalyst_loading=0.05, catalyst_activity=1.0,
-        t_end=120.0, n_points=300,
-        solver_method="Radau", rtol=1e-6, atol=1e-8,
+        UA=500.0,
+        T_jacket=300.0,
+        catalyst_loading=0.05,
+        catalyst_activity=1.0,
+        t_end=120.0,
+        n_points=300,
+        solver_method="Radau",
+        rtol=1e-6,
+        atol=1e-8,
     )
 
 
@@ -56,7 +66,7 @@ class TestSolverConvergence:
 
 
 class TestMassBalance:
-    def test_atom_balance_CA_plus_CE(self, base_params):
+    def test_acid_and_ester_balance(self, base_params):
         """C_A + C_E should remain approximately constant (mol balance on A)."""
         r = run_simulation(**base_params)
         total = r.C_A + r.C_E
@@ -88,7 +98,7 @@ class TestConversion:
     def test_conversion_increases_initially(self, base_params):
         """Conversion should be monotonically non-decreasing early in batch."""
         r = run_simulation(**base_params)
-        # First 50 points should be non-decreasing
+        # check the first 50 readings
         assert np.all(np.diff(r.conversion[:50]) >= -1e-6)
 
     def test_final_conversion_matches_field(self, base_params):
@@ -107,7 +117,7 @@ class TestEnergyBalance:
         """With very high UA, temperature should stay near jacket temp."""
         params = {**base_params, "UA": 1e6}
         r = run_simulation(**params)
-        # Allow 5 K above T0 max
+        # allow a 5 K rise
         assert r.max_temperature < params["T0"] + 5
 
 
@@ -120,7 +130,7 @@ class TestKPIs:
         """Very short simulation may not reach 90% conversion."""
         params = {**base_params, "t_end": 1.0, "n_points": 50}
         r = run_simulation(**params)
-        # At 1 minute, unlikely to reach 90 %
+        # this batch usually takes longer than a minute
         if r.final_conversion < 0.90:
             assert r.time_to_90pct is None
 
@@ -129,7 +139,7 @@ def test_jacket_cooling_without_reaction(base_params):
     params = {**base_params, "C_B0": 0.0}
     result = run_simulation(**params)
 
-    #no reaction, so the jacket gives a simple exponential decay
+    # no reaction, so the jacket gives a simple exponential decay
     capacity = params["rho"] * params["Cp"] * params["volume"]
     decay = np.exp(-params["UA"] * result.time / capacity)
     expected = params["T_jacket"] + (params["T0"] - params["T_jacket"]) * decay

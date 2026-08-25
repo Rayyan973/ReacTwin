@@ -1,17 +1,18 @@
 """
-reactwin/app/ui_helpers.py
-────────────────────────────
 Reusable Streamlit UI components.
 """
 
 from __future__ import annotations
 
+import numpy as np
 import streamlit as st
 
-from reactwin.simulation.solver import SimulationResult
+from reactwin.simulation.solver import SimulationResult, run_simulation
 
 
-def kpi_card_html(label: str, value: str, unit: str = "", delta: str = "", delta_up: bool = True) -> str:
+def kpi_card_html(
+    label: str, value: str, unit: str = "", delta: str = "", delta_up: bool = True
+) -> str:
     """Return HTML for a single KPI card."""
     delta_class = "kpi-delta-up" if delta_up else "kpi-delta-down"
     delta_html = f'<div class="{delta_class}">{delta}</div>' if delta else ""
@@ -29,7 +30,6 @@ def render_kpi_cards(result: SimulationResult, T_jacket: float, target: float = 
     """Render the 5 main KPI cards for a simulation result."""
     t90_str = f"{result.time_to_90pct:.1f}" if result.time_to_90pct else "—"
 
-    import numpy as np
     cooling_delta = float(np.min(result.Q_rem - result.Q_gen))
     met_target = result.final_conversion >= target
     indicator = "✓" if met_target else "✗"
@@ -79,7 +79,6 @@ def section_header(icon: str, title: str) -> None:
 @st.cache_data(max_entries=16, show_spinner=False)
 def run_simulation_cached(params: dict):
     """Run the simulation and cache the result by input parameters."""
-    from reactwin.simulation.solver import run_simulation
 
     sim_params = {k: v for k, v in params.items() if not k.startswith("_")}
     return run_simulation(**sim_params)

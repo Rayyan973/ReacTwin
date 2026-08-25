@@ -1,6 +1,4 @@
 """
-reactwin/simulation/kinetics.py
-────────────────────────────────
 Arrhenius kinetics for a reversible esterification reaction.
 
 Reaction (A + B ⇌ Ester + Water):
@@ -30,7 +28,7 @@ from __future__ import annotations
 
 import numpy as np
 
-# Universal gas constant [J/(mol·K)]
+# gas constant [J/(mol·K)]
 R_GAS: float = 8.314
 
 
@@ -39,23 +37,7 @@ def arrhenius_rate_constant(
     Ea: float,
     T: float,
 ) -> float:
-    """
-    Compute Arrhenius rate constant.
-
-    Parameters
-    ----------
-    A  : float
-        Pre-exponential factor [same units as desired k].
-    Ea : float
-        Activation energy [J/mol].
-    T  : float
-        Temperature [K].
-
-    Returns
-    -------
-    float
-        Rate constant k(T).
-    """
+    """Use Ea in J/mol and T in K. The rate constant has the same units as A."""
     return A * np.exp(-Ea / (R_GAS * T))
 
 
@@ -76,23 +58,7 @@ def equilibrium_constant(
     Ea_r: float,
     T: float,
 ) -> float:
-    """
-    Thermodynamic equilibrium constant Keq = k_f / k_r.
-
-    Parameters
-    ----------
-    A_f, Ea_f : float
-        Forward Arrhenius parameters.
-    A_r, Ea_r : float
-        Reverse Arrhenius parameters.
-    T          : float
-        Temperature [K].
-
-    Returns
-    -------
-    float
-        Dimensionless equilibrium constant Keq [-].
-    """
+    """Return the uncatalysed ratio k_f / k_r at temperature T."""
     kf = forward_rate_constant(A_f, Ea_f, T)
     kr = reverse_rate_constant(A_r, Ea_r, T)
     return kf / kr
@@ -111,37 +77,11 @@ def net_reaction_rate(
     catalyst_loading: float = 0.0,
     catalyst_activity: float = 1.0,
 ) -> tuple[float, float, float]:
-    """
-    Compute forward, reverse, and net reaction rates.
-
-    The catalyst loading (kg/L) scales the forward rate; this is a
-    simplified Langmuir–Hinshelwood-style approximation where the acid
-    catalyst increases reaction frequency proportionally.
-
-    Parameters
-    ----------
-    C_A, C_B, C_E, C_W : float
-        Molar concentrations [mol/L].
-    T                   : float
-        Reactor temperature [K].
-    A_f, Ea_f           : float
-        Forward Arrhenius parameters.
-    A_r, Ea_r           : float
-        Reverse Arrhenius parameters.
-    catalyst_loading    : float
-        Catalyst concentration [kg/L]; used as a multiplier enhancement.
-    catalyst_activity   : float
-        Dimensionless activity factor (default 1.0 = no correction).
-
-    Returns
-    -------
-    tuple[float, float, float]
-        (r_forward, r_reverse, r_net)  all in [mol/(L·min)].
-    """
+    """Return forward, reverse and net rates in mol/(L·min)."""
     kf = forward_rate_constant(A_f, Ea_f, T)
     kr = reverse_rate_constant(A_r, Ea_r, T)
 
-    # Catalyst enhancement: simple linear scale on forward rate
+    # only the forward rate gets the catalyst factor
     cat_factor = 1.0 + catalyst_loading * catalyst_activity
 
     r_f = cat_factor * kf * max(C_A, 0.0) * max(C_B, 0.0)

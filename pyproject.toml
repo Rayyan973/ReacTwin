@@ -50,7 +50,17 @@ addopts = "-v --tb=short"
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+
+[tool.ruff.lint]
 select = ["E", "W", "F", "I", "N", "UP"]
+
+#keep the equation symbols used in the solver API and YAML
+[tool.ruff.lint.pep8-naming]
+extend-ignore-names = [
+    "A", "A_f", "A_r", "Ea", "Ea_f", "Ea_r", "Cp", "delta_H_rxn",
+    "C_A", "C_B", "C_E", "C_W", "C_A0", "C_B0", "C_E0", "C_W0",
+    "T", "T0", "T_array", "T_jacket", "T_max_safe", "UA", "Q_gen", "Q_rem",
+]
 
 [tool.mypy]
 python_version = "3.12"

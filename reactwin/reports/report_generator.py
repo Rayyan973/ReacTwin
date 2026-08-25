@@ -1,6 +1,4 @@
 """
-reactwin/reports/report_generator.py
-──────────────────────────────────────
 Simulation report generation in Markdown and HTML formats.
 
 The report captures:
@@ -16,13 +14,10 @@ Designed for export from the Streamlit dashboard.
 
 from __future__ import annotations
 
-import base64
-import io
+import re
 from datetime import datetime
-from pathlib import Path
-
-import pandas as pd
 from html import escape
+from pathlib import Path
 
 import plotly.graph_objects as go
 import plotly.io as pio
@@ -31,39 +26,30 @@ from reactwin.configs.config_loader import ReactorSimConfig
 from reactwin.safety.safety_monitor import SafetyReport
 from reactwin.simulation.solver import SimulationResult
 
-
-# ─── Engineering assumptions text ─────────────────────────────────────────────
-
-ENGINEERING_ASSUMPTIONS = """
-### Engineering Assumptions
-
-1. **Ideal liquid-phase mixture** — activity coefficients = 1; Raoult's Law applies.
-2. **Elementary rate law** — second-order forward (`r_f = k_f·[A]·[B]`) and second-order reverse (`r_r = k_r·[E]·[W]`).
-3. **Perfectly stirred batch reactor** (BSTR) — no spatial concentration or temperature gradients.
-4. **Constant thermophysical properties** — density ρ and heat capacity C_p are independent of composition and temperature.
-5. **Constant jacket temperature** — large coolant flow; jacket ΔT ≈ 0 across length.
-6. **Negligible heat losses to surroundings** — only jacket heat removal is modelled.
-7. **No phase change** — reaction occurs entirely in liquid phase; no evaporation.
-8. **Catalyst as linear rate enhancer** — multiply the forward rate by 1 + loading × activity.
-9. **ODE solver**: SciPy `solve_ivp` with the method and tolerance shown above.
-""".strip()
-
-
-# ─── Report builder ────────────────────────────────────────────────────────────
+ENGINEERING_ASSUMPTIONS = (
+    "### Engineering Assumptions\n"
+    "\n"
+    "1. **Ideal liquid-phase mixture** — activity coefficients = 1; Raoult's Law "
+    "applies.\n"
+    "2. **Elementary rate law** — second-order forward (`r_f = k_f·[A]·[B]`) and "
+    "second-order reverse (`r_r = k_r·[E]·[W]`).\n"
+    "3. **Perfectly stirred batch reactor** (BSTR) — no spatial concentration or "
+    "temperature gradients.\n"
+    "4. **Constant thermophysical properties** — density ρ and heat capacity C_p are "
+    "independent of composition and temperature.\n"
+    "5. **Constant jacket temperature** — large coolant flow; jacket ΔT ≈ 0 across "
+    "length.\n"
+    "6. **Negligible heat losses to surroundings** — only jacket heat removal is "
+    "modelled.\n"
+    "7. **No phase change** — reaction occurs entirely in liquid phase; no evaporation.\n"
+    "8. **Catalyst as linear rate enhancer** — multiply the forward rate by 1 + loading "
+    "× activity.\n"
+    "9. **ODE solver**: SciPy `solve_ivp` with the method and tolerance shown above.\n"
+).strip()
 
 
 class ReportGenerator:
-    """
-    Builds a self-contained HTML simulation report.
-
-    Parameters
-    ----------
-    config   : ReactorSimConfig
-    result   : SimulationResult
-    safety   : SafetyReport
-    figures  : dict[str, go.Figure]
-        Named Plotly figures to embed.
-    """
+    """Build Markdown and standalone HTML for a completed simulation."""
 
     def __init__(
         self,
@@ -79,8 +65,6 @@ class ReportGenerator:
         now = datetime.now()
         self._timestamp = now.strftime("%Y-%m-%d %H:%M:%S")
         self.filename = now.strftime("reactwin_report_%Y%m%d_%H%M%S.html")
-
-    # ── Public interface ──────────────────────────────────────────────────────
 
     def generate_markdown(self) -> str:
         """Return a Markdown string of the report."""
@@ -100,19 +84,7 @@ class ReportGenerator:
         return _wrap_html(md_body, figures_html, self._timestamp)
 
     def save(self, output_path: str | Path | None = None) -> Path:
-        """
-        Save the HTML report to disk.
-
-        Parameters
-        ----------
-        output_path : str or Path, optional
-            If None, uses the path from config with a timestamped filename.
-
-        Returns
-        -------
-        Path
-            The path where the report was saved.
-        """
+        """Write HTML to the requested path or a timestamped file in the report directory."""
         html = self.generate_html()
         if output_path is not None:
             path = Path(output_path)
@@ -123,7 +95,7 @@ class ReportGenerator:
         out_dir = Path(self._cfg.report.output_dir)
         out_dir.mkdir(parents=True, exist_ok=True)
         path = out_dir / self.filename
-        #two exports can finish in the same second
+        # two exports can finish in the same second
         count = 0
         while True:
             try:
@@ -133,8 +105,6 @@ class ReportGenerator:
             except FileExistsError:
                 count += 1
                 path = out_dir / f"{Path(self.filename).stem}_{count}.html"
-
-    # ── Private helpers ───────────────────────────────────────────────────────
 
     def _md_header(self) -> str:
         author = " ".join(self._cfg.report.author.splitlines())
@@ -212,13 +182,9 @@ class ReportGenerator:
         return "\n".join(parts)
 
 
-# ─── HTML wrapper ──────────────────────────────────────────────────────────────
-
-
 def _wrap_html(md_content: str, figures_html: str, timestamp: str) -> str:
     """Wrap Markdown-style report content in a styled HTML page."""
-    # Simple Markdown → HTML: convert headers, bold, code
-    import re
+    # escape the input before adding tags for the report sections
     html_body = escape(md_content)
     html_body = re.sub(r"^#### (.+)$", r"<h4>\1</h4>", html_body, flags=re.MULTILINE)
     html_body = re.sub(r"^### (.+)$", r"<h3>\1</h3>", html_body, flags=re.MULTILINE)
@@ -228,7 +194,7 @@ def _wrap_html(md_content: str, figures_html: str, timestamp: str) -> str:
     html_body = re.sub(r"`(.+?)`", r"<code>\1</code>", html_body)
     html_body = html_body.replace("\n\n---\n\n", "<hr>")
 
-    # Convert markdown tables to HTML
+    # skip the separator row in each markdown table
     def md_table_to_html(match):
         lines = match.group(0).strip().split("\n")
         headers = [h.strip() for h in lines[0].strip("|").split("|")]
@@ -237,10 +203,7 @@ def _wrap_html(md_content: str, figures_html: str, timestamp: str) -> str:
             cells = [c.strip() for c in line.strip("|").split("|")]
             rows.append(cells)
         th = "".join(f"<th>{h}</th>" for h in headers)
-        trs = "".join(
-            "<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>"
-            for r in rows
-        )
+        trs = "".join("<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in rows)
         return f"<table><thead><tr>{th}</tr></thead><tbody>{trs}</tbody></table>"
 
     html_body = re.sub(

@@ -1,10 +1,10 @@
 """
-reactwin/app/tab_safety.py
-────────────────────────────
 Safety Report tab — HAZOP-style warnings.
 """
 
 from __future__ import annotations
+
+from html import escape
 
 import streamlit as st
 
@@ -19,7 +19,6 @@ def render_safety_tab(params: dict) -> None:
     section_header("🛡️", "Safety Assessment")
     st.caption("Model checks only. These limits cannot establish plant safety.")
 
-    # Retrieve cached result or run now
     if "result" in st.session_state:
         result = st.session_state["result"]
     else:
@@ -27,7 +26,6 @@ def render_safety_tab(params: dict) -> None:
             result = run_simulation_cached(params)
         st.session_state["result"] = result
 
-    # Build safety config from params
     safety_cfg = SafetyConfig(
         T_max=params["_safety_T_max"],
         X_min=params["_safety_X_min"],
@@ -43,18 +41,17 @@ def render_safety_tab(params: dict) -> None:
         t_end=params["t_end"],
     )
 
-    # Store for report tab
     st.session_state["safety_report"] = report
 
-    # ── Overall status banner ──────────────────────────────────────────────────
     status_colors = {"SAFE": "#3fb950", "WARNING": "#f0883e", "CRITICAL": "#f85149"}
-    status_icons  = {"SAFE": "✅", "WARNING": "⚠️", "CRITICAL": "🚨"}
+    status_icons = {"SAFE": "✅", "WARNING": "⚠️", "CRITICAL": "🚨"}
     status = report.overall_status
-    color  = status_colors[status]
-    icon   = status_icons[status]
-    bg_rgb = {'SAFE': '63,185,80', 'WARNING': '240,136,62', 'CRITICAL': '248,81,73'}[status]
+    color = status_colors[status]
+    icon = status_icons[status]
+    bg_rgb = {"SAFE": "63,185,80", "WARNING": "240,136,62", "CRITICAL": "248,81,73"}[status]
 
-    st.markdown(f"""
+    st.markdown(
+        f"""
     <div style="
         background: rgba({bg_rgb}, 0.1);
         border: 2px solid {color};
@@ -71,29 +68,41 @@ def render_safety_tab(params: dict) -> None:
                 Overall Status: {status}
             </div>
             <div style="color:#8b949e;font-size:0.85rem;margin-top:0.2rem">
-                {report.critical_count} critical · {report.warning_count} warnings · 
+                {report.critical_count} critical · {report.warning_count} warnings ·
                 {len(report.warnings) - report.critical_count - report.warning_count} info
             </div>
         </div>
     </div>
-    """, unsafe_allow_html=True)
+    """,
+        unsafe_allow_html=True,
+    )
 
-    # ── Safety limits reference ────────────────────────────────────────────────
     section_header("📏", "Safety Envelope (Current Settings)")
     col1, col2, col3, col4 = st.columns(4)
-    col1.metric("Max Temp Limit", f"{params['_safety_T_max']:.0f} K",
-                delta=f"Δ = {result.max_temperature - params['_safety_T_max']:+.1f} K",
-                delta_color="inverse")
-    col2.metric("Min Conversion", f"{params['_safety_X_min']*100:.0f}%",
-                delta=f"Observed: {result.final_conversion*100:.1f}%",
-                delta_color="normal" if result.final_conversion >= params["_safety_X_min"] else "inverse")
-    col3.metric("Max Batch Time", f"{params['_safety_t_max_practical']:.0f} min",
-                delta=f"Used: {params['t_end']:.0f} min")
-    col4.metric("Min UA", f"{params['_safety_UA_min_sufficient']:.0f} J/(min·K)",
-                delta=f"Δ = {params['UA'] - params['_safety_UA_min_sufficient']:+.0f}",
-                delta_color="normal")
+    col1.metric(
+        "Max Temp Limit",
+        f"{params['_safety_T_max']:.0f} K",
+        delta=f"Δ = {result.max_temperature - params['_safety_T_max']:+.1f} K",
+        delta_color="inverse",
+    )
+    col2.metric(
+        "Min Conversion",
+        f"{params['_safety_X_min'] * 100:.0f}%",
+        delta=f"Observed: {result.final_conversion * 100:.1f}%",
+        delta_color="normal" if result.final_conversion >= params["_safety_X_min"] else "inverse",
+    )
+    col3.metric(
+        "Max Batch Time",
+        f"{params['_safety_t_max_practical']:.0f} min",
+        delta=f"Used: {params['t_end']:.0f} min",
+    )
+    col4.metric(
+        "Min UA",
+        f"{params['_safety_UA_min_sufficient']:.0f} J/(min·K)",
+        delta=f"Δ = {params['UA'] - params['_safety_UA_min_sufficient']:+.0f}",
+        delta_color="normal",
+    )
 
-    # ── Detailed warnings ──────────────────────────────────────────────────────
     section_header("⚠️", "Detailed Warnings")
 
     severity_order = {Severity.CRITICAL: 0, Severity.WARNING: 1, Severity.INFO: 2}
@@ -101,10 +110,11 @@ def render_safety_tab(params: dict) -> None:
 
     for w in sorted_warnings:
         css_class = f"warning-{w.severity.value}"
-        observed_html = str(w.observed).replace("<", "&lt;").replace(">", "&gt;")
-        limit_html = str(w.limit).replace("<", "&lt;").replace(">", "&gt;")
+        observed_html = escape(str(w.observed))
+        limit_html = escape(str(w.limit))
 
-        st.markdown(f"""
+        st.markdown(
+            f"""
         <div class="warning-card {css_class}">
             <div class="warning-title" style="color:{w.color}">
                 {w.emoji} [{w.severity.value}] {w.code} &mdash; {w.parameter}
@@ -117,4 +127,6 @@ def render_safety_tab(params: dict) -> None:
             <div class="warning-row"><strong>Consequence:</strong> {w.consequence}</div>
             <div class="warning-row"><strong>Recommended Action:</strong> {w.action}</div>
         </div>
-        """, unsafe_allow_html=True)
+        """,
+            unsafe_allow_html=True,
+        )

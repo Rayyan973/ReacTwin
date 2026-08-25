@@ -1,34 +1,45 @@
 """
-tests/test_safety.py
-──────────────────────
 Tests for the safety monitor.
 """
 
 import pytest
-import numpy as np
 
-from reactwin.configs.config_loader import load_config, SafetyConfig
-from reactwin.safety.safety_monitor import SafetyMonitor, Severity, SafetyReport
+from reactwin.configs.config_loader import SafetyConfig
+from reactwin.safety.safety_monitor import SafetyMonitor, SafetyReport, Severity
 from reactwin.simulation.solver import run_simulation
 
 
 @pytest.fixture
 def base_result():
     return run_simulation(
-        A_f=1e7, Ea_f=60_000, A_r=1e5, Ea_r=75_000,
+        A_f=1e7,
+        Ea_f=60_000,
+        A_r=1e5,
+        Ea_r=75_000,
         delta_H_rxn=-50_000,
-        C_A0=2.0, C_B0=2.0, C_E0=0.0, C_W0=0.0,
-        T0=350.0, rho=900.0, Cp=2.0,
-        volume=10.0, UA=500.0, T_jacket=300.0,
-        catalyst_loading=0.05, catalyst_activity=1.0,
-        t_end=120.0, n_points=200,
-        solver_method="Radau", rtol=1e-6, atol=1e-8,
+        C_A0=2.0,
+        C_B0=2.0,
+        C_E0=0.0,
+        C_W0=0.0,
+        T0=350.0,
+        rho=900.0,
+        Cp=2.0,
+        volume=10.0,
+        UA=500.0,
+        T_jacket=300.0,
+        catalyst_loading=0.05,
+        catalyst_activity=1.0,
+        t_end=120.0,
+        n_points=200,
+        solver_method="Radau",
+        rtol=1e-6,
+        atol=1e-8,
     )
 
 
 @pytest.fixture
 def safe_cfg():
-    # Very permissive limits — everything should pass
+    # keep the configured limits out of the way
     return SafetyConfig(T_max=600.0, X_min=0.1, t_max_practical=500.0, UA_min_sufficient=10.0)
 
 
@@ -48,24 +59,36 @@ class TestSafetyMonitor:
         from reactwin.safety.safety_monitor import SafetyReport, SafetyWarning, Severity
 
         report = SafetyReport()
-        # Add only INFO-level warnings
-        report.add(SafetyWarning(
-            code="T-OK", severity=Severity.INFO,
-            parameter="Temperature", observed="350 K", limit="500 K",
-            cause="OK", consequence="None", action="Monitor",
-        ))
-        report.add(SafetyWarning(
-            code="COOLING-OK", severity=Severity.INFO,
-            parameter="Cooling", observed="Q_rem > Q_gen", limit="-",
-            cause="OK", consequence="None", action="Monitor",
-        ))
+        report.add(
+            SafetyWarning(
+                code="T-OK",
+                severity=Severity.INFO,
+                parameter="Temperature",
+                observed="350 K",
+                limit="500 K",
+                cause="OK",
+                consequence="None",
+                action="Monitor",
+            )
+        )
+        report.add(
+            SafetyWarning(
+                code="COOLING-OK",
+                severity=Severity.INFO,
+                parameter="Cooling",
+                observed="Q_rem > Q_gen",
+                limit="-",
+                cause="OK",
+                consequence="None",
+                action="Monitor",
+            )
+        )
         assert report.overall_status == "SAFE"
         assert report.is_safe is True
 
     def test_strict_limits_trigger_warnings(self, base_result, strict_cfg):
         monitor = SafetyMonitor(strict_cfg)
         report = monitor.evaluate(base_result, UA=500, T_jacket=300, t_end=120)
-        # At least one warning or critical should be raised
         assert report.critical_count + report.warning_count > 0
 
     def test_low_ua_triggers_critical(self, base_result):
