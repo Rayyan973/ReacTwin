@@ -44,8 +44,8 @@ ENGINEERING_ASSUMPTIONS = """
 5. **Constant jacket temperature** — large coolant flow; jacket ΔT ≈ 0 across length.
 6. **Negligible heat losses to surroundings** — only jacket heat removal is modelled.
 7. **No phase change** — reaction occurs entirely in liquid phase; no evaporation.
-8. **Catalyst as linear rate enhancer** — activity factor scales forward rate proportionally.
-9. **ODE solver**: SciPy `solve_ivp` with Radau method (stiff-system suitable).
+8. **Catalyst as linear rate enhancer** — multiply the forward rate by 1 + loading × activity.
+9. **ODE solver**: SciPy `solve_ivp` with the method and tolerance shown above.
 """.strip()
 
 
@@ -76,7 +76,9 @@ class ReportGenerator:
         self._result = result
         self._safety = safety
         self._figures = figures or {}
-        self._timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        now = datetime.now()
+        self._timestamp = now.strftime("%Y-%m-%d %H:%M:%S")
+        self.filename = now.strftime("reactwin_report_%Y%m%d_%H%M%S.html")
 
     # ── Public interface ──────────────────────────────────────────────────────
 
@@ -111,25 +113,39 @@ class ReportGenerator:
         Path
             The path where the report was saved.
         """
-        if output_path is None:
-            out_dir = Path(self._cfg.report.output_dir)
-            out_dir.mkdir(parents=True, exist_ok=True)
-            ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-            output_path = out_dir / f"reactwin_report_{ts}.html"
+        html = self.generate_html()
+        if output_path is not None:
+            path = Path(output_path)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(html, encoding="utf-8")
+            return path
 
-        path = Path(output_path)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(self.generate_html(), encoding="utf-8")
-        return path
+        out_dir = Path(self._cfg.report.output_dir)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        path = out_dir / self.filename
+        #two exports can finish in the same second
+        count = 0
+        while True:
+            try:
+                with path.open("x", encoding="utf-8") as file:
+                    file.write(html)
+                return path
+            except FileExistsError:
+                count += 1
+                path = out_dir / f"{Path(self.filename).stem}_{count}.html"
 
     # ── Private helpers ───────────────────────────────────────────────────────
 
     def _md_header(self) -> str:
+        author = " ".join(self._cfg.report.author.splitlines())
+        for char in r"\[]*_`":
+            author = author.replace(char, "\\" + char)
         return (
             f"# ReacTwin Simulation Report\n\n"
             f"**Generated:** {self._timestamp}  \n"
-            f"**Author:** {self._cfg.report.author}  \n"
+            f"**Author:** {author}  \n"
             f"**Reaction:** A + B ⇌ Ester + Water (reversible batch esterification)\n\n"
+            "Model checks only. These limits cannot establish plant safety.\n\n"
             f"**Safety Status:** {self._safety.overall_status}  \n"
             f"**Solver:** {self._cfg.simulation.solver_method} (rtol={self._cfg.simulation.rtol})"
         )
@@ -139,13 +155,20 @@ class ReportGenerator:
         rows = [
             ("Initial [A]", f"{cfg.initial_conditions.C_A0} mol/L"),
             ("Initial [B]", f"{cfg.initial_conditions.C_B0} mol/L"),
+            ("Initial ester", f"{cfg.initial_conditions.C_E0} mol/L"),
+            ("Initial water", f"{cfg.initial_conditions.C_W0} mol/L"),
             ("Initial Temp", f"{cfg.initial_conditions.T0} K"),
             ("Reactor Volume", f"{cfg.reactor.volume} L"),
             ("Catalyst Loading", f"{cfg.reactor.catalyst_loading} kg/L"),
+            ("Catalyst activity", str(cfg.reactor.catalyst_activity)),
+            ("Density", f"{cfg.reactor.rho} g/L"),
+            ("Heat capacity", f"{cfg.reactor.Cp} J/(g·K)"),
             ("Jacket Temp", f"{cfg.jacket.T_jacket} K"),
             ("UA", f"{cfg.jacket.UA} J/(min·K)"),
             ("Activation Energy (fwd)", f"{cfg.kinetics.Ea_f} J/mol"),
             ("Pre-exponential (fwd)", f"{cfg.kinetics.A_f:.2e} L/(mol·min)"),
+            ("Activation Energy (rev)", f"{cfg.kinetics.Ea_r} J/mol"),
+            ("Pre-exponential (rev)", f"{cfg.kinetics.A_r:.2e} L/(mol·min)"),
             ("ΔH_rxn", f"{cfg.kinetics.delta_H_rxn} J/mol"),
             ("Simulation Time", f"{cfg.simulation.t_end} min"),
         ]
@@ -171,7 +194,7 @@ class ReportGenerator:
         lines.append(f"**Overall Status:** {status_icon} {self._safety.overall_status}\n")
         for w in self._safety.warnings:
             lines.append(
-                f"\n#### {w.emoji} [{w.severity}] {w.code} — {w.parameter}\n\n"
+                f"\n#### {w.emoji} [{w.severity.value}] {w.code} — {w.parameter}\n\n"
                 f"- **Observed:** {w.observed}  |  **Limit:** {w.limit}\n"
                 f"- **Cause:** {w.cause}\n"
                 f"- **Consequence:** {w.consequence}\n"
@@ -197,6 +220,7 @@ def _wrap_html(md_content: str, figures_html: str, timestamp: str) -> str:
     # Simple Markdown → HTML: convert headers, bold, code
     import re
     html_body = escape(md_content)
+    html_body = re.sub(r"^#### (.+)$", r"<h4>\1</h4>", html_body, flags=re.MULTILINE)
     html_body = re.sub(r"^### (.+)$", r"<h3>\1</h3>", html_body, flags=re.MULTILINE)
     html_body = re.sub(r"^## (.+)$", r"<h2>\1</h2>", html_body, flags=re.MULTILINE)
     html_body = re.sub(r"^# (.+)$", r"<h1>\1</h1>", html_body, flags=re.MULTILINE)
@@ -224,6 +248,7 @@ def _wrap_html(md_content: str, figures_html: str, timestamp: str) -> str:
         md_table_to_html,
         html_body,
     )
+    html_body = re.sub(r"\\([\\[\]*_`])", r"\1", html_body)
     html_body = html_body.replace("\n", "<br>")
 
     return f"""<!DOCTYPE html>
