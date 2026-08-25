@@ -18,6 +18,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 import numpy as np
+from pydantic import ConfigDict, NonNegativeFloat, PositiveFloat, validate_call
+from reactwin.configs.config_loader import SolverMethod
 from scipy.integrate import solve_ivp
 
 from reactwin.simulation.balances import build_ode_system, compute_conversion, compute_heat_terms
@@ -61,30 +63,31 @@ class SimulationResult:
     n_func_evaluations: int = 0
 
 
+@validate_call(config=ConfigDict(allow_inf_nan=False))
 def run_simulation(
     *,
-    A_f: float,
-    Ea_f: float,
-    A_r: float,
-    Ea_r: float,
+    A_f: PositiveFloat,
+    Ea_f: PositiveFloat,
+    A_r: PositiveFloat,
+    Ea_r: PositiveFloat,
     delta_H_rxn: float,
-    C_A0: float,
-    C_B0: float,
-    C_E0: float,
-    C_W0: float,
-    T0: float,
-    rho: float,
-    Cp: float,
-    volume: float,
-    UA: float,
-    T_jacket: float,
-    catalyst_loading: float,
-    catalyst_activity: float,
-    t_end: float,
+    C_A0: PositiveFloat,
+    C_B0: NonNegativeFloat,
+    C_E0: NonNegativeFloat,
+    C_W0: NonNegativeFloat,
+    T0: PositiveFloat,
+    rho: PositiveFloat,
+    Cp: PositiveFloat,
+    volume: PositiveFloat,
+    UA: NonNegativeFloat,
+    T_jacket: PositiveFloat,
+    catalyst_loading: NonNegativeFloat,
+    catalyst_activity: PositiveFloat,
+    t_end: PositiveFloat,
     n_points: int = 500,
-    solver_method: str = "Radau",
-    rtol: float = 1e-6,
-    atol: float = 1e-8,
+    solver_method: SolverMethod = "Radau",
+    rtol: PositiveFloat = 1e-6,
+    atol: PositiveFloat = 1e-8,
 ) -> SimulationResult:
     """
     Integrate the batch reactor ODEs and return a rich result object.
@@ -103,6 +106,9 @@ def run_simulation(
     RuntimeError
         If the ODE solver fails to converge.
     """
+    if n_points < 2:
+        raise ValueError("n_points must be at least 2")
+
     rhs = build_ode_system(
         A_f=A_f, Ea_f=Ea_f, A_r=A_r, Ea_r=Ea_r,
         delta_H_rxn=delta_H_rxn,
@@ -115,6 +121,13 @@ def run_simulation(
     y0 = [C_A0, C_B0, C_E0, C_W0, T0]
     t_eval = np.linspace(0.0, t_end, n_points)
 
+    #find crossings on the solver steps, even with sparse plot points
+    def conversion_target(t, y):
+        return y[0] - 0.1 * C_A0
+
+    def temperature_turn(t, y):
+        return rhs(t, y)[4]
+
     sol = solve_ivp(
         rhs,
         t_span=(0.0, t_end),
@@ -123,7 +136,7 @@ def run_simulation(
         t_eval=t_eval,
         rtol=rtol,
         atol=atol,
-        dense_output=False,
+        events=(conversion_target, temperature_turn),
     )
 
     if not sol.success:
@@ -157,9 +170,15 @@ def run_simulation(
     final_conversion = float(conversion[-1])
     max_temperature = float(np.max(T))
 
-    # Time to reach 90 % conversion
-    idx_90 = np.where(conversion >= 0.90)[0]
-    time_to_90pct = float(sol.t[idx_90[0]]) if len(idx_90) > 0 else None
+    if len(sol.y_events[1]):
+        max_temperature = max(max_temperature, float(np.max(sol.y_events[1][:, 4])))
+
+    crossings = sol.t_events[0]
+    time_to_90pct = float(crossings[0]) if len(crossings) else None
+
+    for values in (sol.y, r_net, Q_gen, Q_rem):
+        if not np.all(np.isfinite(values)):
+            raise RuntimeError("Non-finite simulation output. Check the operating conditions.")
 
     return SimulationResult(
         time=sol.t,

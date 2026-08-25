@@ -133,7 +133,7 @@ def build_ode_system(
     UA: float, T_jacket: float,
     catalyst_loading: float = 0.0,
     catalyst_activity: float = 1.0,
-) -> Callable[[float, list[float]], list[float]]:
+) -> Callable[[float, np.ndarray], list[float]]:
     """
     Factory function that returns a scipy-compatible ODE RHS callable.
 
@@ -193,6 +193,8 @@ def compute_conversion(C_A: float | np.ndarray, C_A0: float) -> float | np.ndarr
     float or ndarray
         Conversion X_A ∈ [0, 1].
     """
+    if not np.isfinite(C_A0) or C_A0 <= 0:
+        raise ValueError("Initial acid concentration must be positive and finite")
     return np.clip((C_A0 - C_A) / C_A0, 0.0, 1.0)
 
 

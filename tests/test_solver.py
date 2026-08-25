@@ -123,3 +123,38 @@ class TestKPIs:
         # At 1 minute, unlikely to reach 90 %
         if r.final_conversion < 0.90:
             assert r.time_to_90pct is None
+
+
+def test_jacket_cooling_without_reaction(base_params):
+    params = {**base_params, "C_B0": 0.0}
+    result = run_simulation(**params)
+
+    #no reaction, so the jacket gives a simple exponential decay
+    capacity = params["rho"] * params["Cp"] * params["volume"]
+    decay = np.exp(-params["UA"] * result.time / capacity)
+    expected = params["T_jacket"] + (params["T0"] - params["T_jacket"]) * decay
+    np.testing.assert_allclose(result.T, expected, atol=0.001, rtol=0)
+    np.testing.assert_allclose(result.Q_gen, 0)
+
+
+def test_adiabatic_heat_matches_acid_consumed(base_params):
+    params = {**base_params, "UA": 0.0}
+    result = run_simulation(**params)
+    heat = -params["delta_H_rxn"] * (params["C_A0"] - result.C_A)
+    rise = heat / (params["rho"] * params["Cp"])
+    np.testing.assert_allclose(result.T - params["T0"], rise, atol=1e-8)
+
+
+@pytest.mark.parametrize("key,value", [("C_A0", 0), ("volume", 0), ("UA", -1), ("n_points", 1)])
+def test_invalid_run(base_params, key, value):
+    with pytest.raises(ValueError):
+        run_simulation(**{**base_params, key: value})
+
+
+def test_sparse_output_keeps_temperature_peak_and_crossing(base_params):
+    params = {**base_params, "A_f": 1e8}
+    dense = run_simulation(**{**params, "n_points": 12001})
+    sparse = run_simulation(**{**params, "n_points": 2})
+    assert sparse.max_temperature == pytest.approx(max(dense.T), abs=0.001)
+    first = dense.time[dense.conversion >= 0.9][0]
+    assert sparse.time_to_90pct == pytest.approx(first, abs=0.011)

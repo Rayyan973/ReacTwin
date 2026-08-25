@@ -9,16 +9,23 @@ Loads YAML → validates → provides typed access throughout the package.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PositiveFloat, model_validator
 
 
 # ─── Sub-models ──────────────────────────────────────────────────────────────
 
 
-class KineticsConfig(BaseModel):
+class ConfigSection(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False, validate_assignment=True)
+
+
+SolverMethod = Literal["RK23", "RK45", "DOP853", "Radau", "BDF", "LSODA"]
+
+
+class KineticsConfig(ConfigSection):
     """Arrhenius kinetic parameters."""
 
     A_f: float = Field(gt=0, description="Forward pre-exponential factor [L/(mol·min)]")
@@ -28,17 +35,17 @@ class KineticsConfig(BaseModel):
     delta_H_rxn: float = Field(description="Heat of reaction [J/mol]; negative = exothermic")
 
 
-class InitialConditionsConfig(BaseModel):
+class InitialConditionsConfig(ConfigSection):
     """ODE initial state vector."""
 
-    C_A0: float = Field(ge=0, description="Initial [A] [mol/L]")
+    C_A0: float = Field(gt=0, description="Initial [A] [mol/L]")
     C_B0: float = Field(ge=0, description="Initial [B] [mol/L]")
     C_E0: float = Field(ge=0, description="Initial [Ester] [mol/L]")
     C_W0: float = Field(ge=0, description="Initial [Water] [mol/L]")
     T0: float = Field(gt=0, description="Initial temperature [K]")
 
 
-class ReactorConfig(BaseModel):
+class ReactorConfig(ConfigSection):
     """Physical reactor parameters."""
 
     volume: float = Field(gt=0, description="Reactor volume [L]")
@@ -48,14 +55,14 @@ class ReactorConfig(BaseModel):
     Cp: float = Field(gt=0, description="Mixture heat capacity [J/(g·K)]")
 
 
-class JacketConfig(BaseModel):
+class JacketConfig(ConfigSection):
     """Cooling jacket parameters."""
 
     T_jacket: float = Field(gt=0, description="Jacket temperature [K]")
     UA: float = Field(ge=0, description="Heat transfer coefficient × area [J/(min·K)]")
 
 
-class SafetyConfig(BaseModel):
+class SafetyConfig(ConfigSection):
     """Safety envelope parameters."""
 
     T_max: float = Field(gt=0, description="Max allowable temperature [K]")
@@ -64,29 +71,31 @@ class SafetyConfig(BaseModel):
     UA_min_sufficient: float = Field(ge=0, description="Min UA for adequate cooling [J/(min·K)]")
 
 
-class SimulationConfig(BaseModel):
+class SimulationConfig(ConfigSection):
     """ODE solver settings."""
 
     t_end: float = Field(gt=0, description="Simulation end time [min]")
     n_points: int = Field(gt=1, description="Number of output time steps")
-    solver_method: str = Field(description="scipy solve_ivp method")
+    solver_method: SolverMethod = Field(description="scipy solve_ivp method")
     rtol: float = Field(gt=0, description="Relative tolerance")
     atol: float = Field(gt=0, description="Absolute tolerance")
 
 
-class ScaleupConfig(BaseModel):
+class ScaleupConfig(ConfigSection):
     """Scale-up scenario volumes."""
 
-    volumes: list[float] = Field(description="Reactor volumes to compare [L]")
+    volumes: list[PositiveFloat] = Field(description="Reactor volumes to compare [L]")
 
     @model_validator(mode="after")
     def at_least_two_volumes(self) -> "ScaleupConfig":
         if len(self.volumes) < 2:
             raise ValueError("scaleup.volumes must contain at least 2 entries")
+        if len(set(self.volumes)) != len(self.volumes):
+            raise ValueError("scaleup.volumes must be distinct")
         return self
 
 
-class ReportConfig(BaseModel):
+class ReportConfig(ConfigSection):
     """Report generation settings."""
 
     output_dir: str = Field(description="Directory for report output")
@@ -97,7 +106,7 @@ class ReportConfig(BaseModel):
 # ─── Root model ──────────────────────────────────────────────────────────────
 
 
-class ReactorSimConfig(BaseModel):
+class ReactorSimConfig(ConfigSection):
     """
     Root configuration model.
 
